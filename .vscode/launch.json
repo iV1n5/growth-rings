@@ -116,6 +116,8 @@
       "program": "manage.py",
       "args": [
         "loaddata",
+        "tradingplatform_fixtures.json",
+        "stocks_fixtures.json",
         "movement_fixtures.json"
       ],
       "django": true,

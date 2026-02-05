@@ -187,4 +187,4 @@ cython_debug/
 #  option (not recommended) you can uncomment the following to ignore the entire idea folder.
 #.idea/
 
-investments-django/nala/fixtures/*.json
+investments-django/nala/fixtures/movement_fixtures.json
