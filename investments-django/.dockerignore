@@ -1,0 +1,35 @@
+# Ignore Python bytecode and logs
+*.pyc
+*.pyo
+*.pyd
+__pycache__/
+*.log
+
+# Ignore virtual environments
+venv/
+.env
+.env.*
+
+# Ignore database files
+*.sqlite3
+db.sqlite3
+
+# Ignore static and media files
+/staticfiles
+/static
+/media
+
+# Ignore coverage reports
+htmlcov/
+.coverage
+.coverage.*
+
+# Ignore system files
+.DS_Store
+*.swp
+*.swo
+
+# Ignore IDE/editor config files
+.vscode/
+.idea/
+*.iml

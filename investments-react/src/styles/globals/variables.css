@@ -1,0 +1,44 @@
+:root {
+  /* Brand Colors */
+  /* --color-primary: rgb(156, 20, 131); */
+  --color-primary: rgb(34, 108, 71);
+  --color-primary-hover: rgb(29, 96, 62);
+  --color-primary-active: rgb(136, 0, 111);
+
+  /* --color-primary-light: rgba(206, 221, 207); */
+  /* --color-primary-light: rgb(38, 71, 37); */
+    --color-primary-light: #d9f2e1;
+
+  
+  /* Additional theme colors */
+  --color-success: #52c41a;
+  --color-warning: #faad14;
+  --color-error: #ff4d4f;
+  --color-info: #632c9e;
+  
+  /* Custom colors */
+  --color-accent: #f0f2f5;
+
+  --color-border-tabs: #a39d9d;
+  
+  /* Layout */
+  --border-radius: 6px;
+  --sidebar-width: 300px;
+  --sidebar-collapsed-width: 80px;
+  --sidebar-padding: 12px;
+  --table-border-radius: 3px;
+  
+  /* Spacing */
+  --spacing-xs: 4px;
+  --spacing-sm: 8px;
+  --spacing-md: 16px;
+  --spacing-lg: 24px;
+  --spacing-xl: 32px;
+}
+
+/* Dark theme overrides */
+:root.dark {
+  --color-primary: rgb(176, 40, 151); /* Slightly brighter for dark mode */
+}
+
+

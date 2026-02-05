@@ -1,0 +1,42 @@
+from rest_framework import serializers
+from nala.models import TradingPlatform, Stock, SavingsAccount, Movement
+
+
+class TradingPlatformSerializer(serializers.ModelSerializer):
+    logo = serializers.SerializerMethodField()
+
+    class Meta:
+        model = TradingPlatform
+        fields = "__all__"
+
+    def get_logo(self, obj):
+        if obj.logo:
+            request = self.context.get("request")
+            if request:
+                return request.build_absolute_uri(obj.logo.url)
+            return obj.logo.url
+        return None
+
+
+class StockSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Stock
+        fields = "__all__"
+
+
+class SavingsAccountSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = SavingsAccount
+        fields = "__all__"
+
+
+class MovementSerializer(serializers.ModelSerializer):
+    stock_name = serializers.CharField(source="stock.name", read_only=True)
+    stock_ticker = serializers.CharField(source="stock.ticker", read_only=True)
+    trading_platform_name = serializers.CharField(
+        source="trading_platform.name", read_only=True
+    )
+
+    class Meta:
+        model = Movement
+        fields = "__all__"

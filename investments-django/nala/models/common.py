@@ -1,0 +1,56 @@
+from django.db import models
+from django.utils import timezone
+
+
+class ActionType(models.TextChoices):
+    BUY = "BUY", "Buy"
+    SELL = "SELL", "Sell"
+    DIVIDEND = "DIVIDEND", "Dividend"
+
+
+class StockType(models.TextChoices):
+    STOCK = "STOCK", "Stock"
+    ETF = "ETF", "ETF"
+    ETC = "ETC", "ETC"
+
+
+class TradingPlatform(models.Model):
+    name = models.CharField(max_length=100)
+    logo = models.FileField(upload_to="trading_platform_logos/", null=True, blank=True)
+
+
+class Stock(models.Model):
+    stock_type = models.CharField(max_length=10, choices=StockType.choices)
+    ticker = models.CharField(max_length=10, blank=True, null=True)
+    isin = models.CharField(max_length=12, blank=True, null=True)
+    name = models.CharField(max_length=100, blank=True, null=True)
+    description = models.CharField(max_length=255, blank=True, null=True)
+
+    # @property
+    # def current_value(self):
+    #     """Calculate current value based on latest movements"""
+    #     latest_movement = self.movement_set.order_by('-date').first()
+    #     if latest_movement:
+    #         return latest_movement.unit_value
+    #     return None
+
+
+class SavingsAccount(models.Model):
+    start_date = models.DateField()
+    duration_months = models.IntegerField()
+    name = models.CharField(max_length=100)
+    trading_platform = models.ForeignKey(
+        "TradingPlatform", on_delete=models.CASCADE, blank=True, null=True
+    )
+
+
+class Movement(models.Model):
+    date = models.DateField()
+    action = models.CharField(max_length=10, choices=ActionType.choices)
+    stock = models.ForeignKey("Stock", on_delete=models.CASCADE)
+    trading_platform = models.ForeignKey("TradingPlatform", on_delete=models.CASCADE)
+    quantity = models.DecimalField(max_digits=15, decimal_places=6)
+    unit_value = models.DecimalField(max_digits=15, decimal_places=3)  # -/+
+    fee = models.DecimalField(
+        max_digits=15, decimal_places=2, blank=True, null=True
+    )  # +

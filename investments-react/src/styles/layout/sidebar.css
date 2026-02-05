@@ -1,0 +1,133 @@
+.sidebar {
+  width: var(--sidebar-width) !important;
+  min-width: var(--sidebar-width) !important;
+  flex: 0 0 var(--sidebar-width) !important;
+  padding: var(--sidebar-padding) !important;
+  border-right: 1px solid #f0f0f0;
+  background: #fafafa;
+  transition: all 0.2s ease;
+}
+
+.sidebar.ant-layout-sider-collapsed {
+  width: var(--sidebar-collapsed-width) !important;
+  min-width: var(--sidebar-collapsed-width) !important;
+  flex: 0 0 var(--sidebar-collapsed-width) !important;
+}
+
+/* Hover to completely un-collapse */
+.sidebar.ant-layout-sider-collapsed:hover {
+  width: var(--sidebar-width) !important;
+  min-width: var(--sidebar-width) !important;
+  flex: 0 0 var(--sidebar-width) !important;
+  box-shadow: 2px 0 8px rgba(0, 0, 0, 0.15);
+  z-index: 1000;
+}
+
+/* Disable ALL popups/tooltips when collapsed */
+.sidebar.ant-layout-sider-collapsed .ant-menu-submenu-popup,
+.sidebar.ant-layout-sider-collapsed .ant-tooltip,
+.sidebar.ant-layout-sider-collapsed .ant-menu-submenu-placement-right {
+  display: none !important;
+}
+
+/* Make menu behave as uncollapsed on hover */
+.sidebar.ant-layout-sider-collapsed:hover .ant-menu {
+  width: 100% !important;
+}
+
+.sidebar.ant-layout-sider-collapsed:hover .ant-menu-item,
+.sidebar.ant-layout-sider-collapsed:hover .ant-menu-submenu {
+  width: 100% !important;
+  padding-left: 24px !important;
+}
+
+.sidebar.ant-layout-sider-collapsed:hover .ant-menu-item-icon {
+  margin-right: 10px !important;
+}
+
+.sidebar-header {
+  margin-left: 8px;
+  margin-bottom: 12px;
+  margin-top: 12px;
+  text-transform: uppercase;
+  font-size: 1.2em;
+  font-weight: 300;
+  opacity: 1;
+  transition: opacity 0.2s ease;
+}
+
+/* Hide header in collapsed state, show on hover */
+.sidebar.ant-layout-sider-collapsed .sidebar-header {
+  opacity: 0;
+  height: 0;
+  margin: 0;
+  overflow: hidden;
+}
+
+.sidebar.ant-layout-sider-collapsed:hover .sidebar-header {
+  opacity: 1;
+  height: auto;
+  margin-left: 8px;
+  margin-bottom: 12px;
+  margin-top: 12px;
+}
+
+.sidebar-section-header {
+  font-size: 0.9em;
+  line-height: 1.1;
+  font-weight: 500;
+  text-transform: uppercase;
+}
+
+.sidebar-section-header-small {
+  font-size: 1em;
+  line-height: 1.1;
+  font-weight: 300;
+  font-variant: small-caps !important;
+}
+
+.sidebar-section-header:not(:first-child) {
+  margin-top: 16px;
+}
+
+.sidebar-link {
+  font-size: 1em;
+  line-height: 1.1;
+  font-weight: 200 !important;
+  font-variant: small-caps;
+}
+
+.sidebar .ant-badge {
+  width: 100%;
+}
+
+.sidebar .ant-badge .ant-badge-count {
+  background-color: var(--color-primary);
+  border-color: var(--color-primary);
+}
+
+.sidebar .ant-menu-item .ant-badge {
+  display: flex;
+  align-items: center;
+}
+
+.sidebar-container {
+  transition: width 0.3s ease-in-out;
+  overflow: hidden;
+  position: relative;
+}
+
+.sidebar-container.collapsed {
+  width: 65px; /* Adjust based on your icon size */
+}
+
+.sidebar-container.expanded {
+  width: 250px; /* Adjust based on your full sidebar width */
+}
+
+/* Optional: Add a subtle shadow when expanded on hover */
+.sidebar-container.expanded {
+  box-shadow: 2px 0 8px rgba(0, 0, 0, 0.1);
+  z-index: 1000;
+}
+

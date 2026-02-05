@@ -1,0 +1,77 @@
+.delivery-tours-table {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+.delivery-tours-table table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.delivery-tours-table th,
+.delivery-tours-table td {
+  border: 1px solid #d9d9d9;
+  text-align: left;
+}
+
+.delivery-tours-table th {
+  background-color: #fafafa;
+  font-weight: 600;
+}
+
+.tour-slot {
+  min-height: 32px;
+  margin: 2px 0;
+  padding: 4px 8px;
+  border: 1px solid #e8e8e8;
+  border-radius: 4px;
+  background-color: #fff;
+  transition: all 0.2s ease;
+}
+
+.tour-slot:hover {
+  border-color: #1890ff;
+  box-shadow: 0 2px 4px rgba(24, 144, 255, 0.1);
+}
+
+.tour-slot.drop-target {
+  border: 2px dashed #1890ff;
+  background-color: #e6f7ff;
+}
+
+.draggable-station {
+  cursor: move;
+  transition: all 0.2s ease;
+}
+
+.draggable-station:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.draggable-station.dragging {
+  opacity: 0.5;
+  transform: rotate(5deg);
+}
+
+.station-assigned {
+  background-color: #f0f0f0;
+  border-color: #d9d9d9;
+}
+
+.station-unassigned {
+  background-color: #ffffff;
+  border-color: #40a9ff;
+}
+
+.category-row {
+  transition: background-color 0.2s ease;
+}
+
+.remove-button {
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.tour-slot:hover .remove-button {
+  opacity: 1;
+}

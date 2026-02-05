@@ -1,0 +1,124 @@
+import { Layout, theme } from "antd";
+import React, { useRef, useEffect } from "react";
+import { useLocation } from "react-router-dom";
+import { Routes, Route } from "react-router-dom";
+import KolaHome from "../../pages/Home";
+import Login from "../../components/forms/Login";
+import * as KolaPages from "../../pages/kola";
+
+import ProtectedRoute from "../../routers/ProtectedRoutes";
+import KolaFooter from "./KolaFooter";
+import KolaLogin from "./KolaLoginButton";
+import { useMenuSelection } from "../../hooks/menuContext";
+
+const { Header, Content } = Layout;
+
+export default function KolaContent() {
+  const {
+    token: { colorBgContainer, colorBgLayout },
+  } = theme.useToken();
+
+  const contentRef = useRef(null);
+  const location = useLocation();
+
+  const { menuSelection } = useMenuSelection();
+
+  const routes = [
+
+    {
+      path: "/",
+      component: KolaHome,
+    },
+  ];
+
+  useEffect(() => {
+    contentRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [location]);
+
+  return (
+    <Layout
+      style={{
+        padding: "0 24px",
+        minHeight: "100vh",
+        display: "flex",
+        flexDirection: "column",
+      }}
+    >
+      <Header
+        style={{
+          background: colorBgLayout,
+          height: 64,
+          padding: 0,
+          width: "100%",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "flex-end",
+        }}
+      >
+        {/* <Watch /> */}
+
+        <div className="header-language-login-right">
+
+          <KolaLogin />
+        </div>
+      </Header>
+
+      <Content
+        ref={contentRef}
+        style={{
+          padding: "24px",
+          margin: 0,
+          minHeight: 280,
+          background: colorBgContainer,
+          flex: 1,
+        }}
+      >
+        <Routes>
+
+          <Route path="/login/" element={<Login />} />
+
+          {routes.map(({ path, component: Component }) => (
+            <Route
+              key={path}
+              path={path}
+              element={
+                <ProtectedRoute>
+                  <Component />
+                </ProtectedRoute>
+              }
+            />
+          ))}
+          
+          <Route
+            path="/STOCKS/"
+            element={
+              <ProtectedRoute>
+                <KolaPages.STOCKS />
+              </ProtectedRoute>
+            }
+          />
+            <Route
+            path="/TRADINGPLATFORMS/"
+            element={
+              <ProtectedRoute>
+                <KolaPages.TRADINGPLATFORMS />
+              </ProtectedRoute>
+            }
+          />
+            <Route
+            path="/MOVEMENTS/"
+            element={
+              <ProtectedRoute>
+                <KolaPages.MOVEMENTS />
+              </ProtectedRoute>
+            }
+          />
+         
+
+
+        </Routes>
+      </Content>
+      <KolaFooter />
+    </Layout>
+  );
+}

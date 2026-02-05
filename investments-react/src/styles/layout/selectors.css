@@ -1,0 +1,8 @@
+.with-orders {
+  color: green !important;
+}
+
+.without-orders {
+  color: rgb(67, 66, 66) !important;
+  /* color: inherit; */
+}

@@ -1,0 +1,43 @@
+DEBUG = True
+
+# ALLOWED_HOSTS = ["localhost", "127.0.0.1"]
+
+# DATABASES = {
+#
+# "default": {
+#     "ENGINE": "django.db.backends.sqlite3",
+#     "NAME": "kola-django.sqlite3",
+# }
+# "default": {
+#     "ENGINE": "django.db.backends.mysql",
+#     "HOST": "localhost",
+#     "PORT": 3306,
+#     "NAME": "leipzig",
+#     "USER": "root",
+#     "PASSWORD": "changeme",
+# }
+# "default": {
+#     "ENGINE": "django.db.backends.postgresql",
+#     "NAME": "leipzig",
+#     "USER": "root",
+#     "PASSWORD": "",
+#     "HOST": "localhost",
+#     "PORT": "5432",
+# }
+# "default": {
+#     "ENGINE": "django.db.backends.postgresql",
+#     "NAME": os.getenv("POSTGRES_DB"),
+#     "USER": os.getenv("POSTGRES_USER"),
+#     "PASSWORD": os.getenv("POSTGRES_PASSWORD"),
+#     "HOST": os.getenv("POSTGRES_HOST"),
+#     "PORT": os.getenv("POSTGRES_PORT"),
+# }
+# }
+
+# SECURE_HSTS_SECONDS = 31536000  # 1 year
+# SECURE_HSTS_INCLUDE_SUBDOMAINS = True  # Apply HSTS to all subdomains
+# SECURE_HSTS_PRELOAD = True  # Enable preloading
+
+# SECURE_SSL_REDIRECT = True
+# SESSION_COOKIE_SECURE = True
+# CSRF_COOKIE_SECURE = True

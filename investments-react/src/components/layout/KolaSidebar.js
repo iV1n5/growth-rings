@@ -1,0 +1,203 @@
+import React, { useState } from "react";
+import { Link } from "react-router-dom";
+import { Layout, Space, Menu, theme } from "antd";
+import { useAuth } from "../../hooks/authContext";
+import { useMenuSelection } from "../../hooks/menuContext";
+
+import DescriptionIcon from '@mui/icons-material/Description';
+import LocalShippingIcon from '@mui/icons-material/LocalShipping';
+
+import QrCodeIcon from '@mui/icons-material/QrCode';
+import CycloneIcon from '@mui/icons-material/Cyclone';
+import CompareArrowsIcon from '@mui/icons-material/CompareArrows';
+import DashboardIcon from '@mui/icons-material/Dashboard';
+
+const { Sider } = Layout;
+
+const items = [
+  {
+        key: "stocks-platforms",
+        icon: <QrCodeIcon />,
+        permission: "",
+        label: <Link to="tradingplatforms">Trading Platforms</Link>,
+      },
+  {
+    key: "stocks",
+    icon: <CycloneIcon />,
+    permission: "",
+    label: "Stocks",
+    children: [
+      
+      {
+        key: "stocks-list",
+        icon: <DashboardIcon />,
+        permission: "",
+        label: <Link to="stocks">Stocks</Link>,
+      },
+      {
+        key: "stocks-movements",
+        icon: <CompareArrowsIcon />,
+        permission: "",
+        label: <Link to="movements">Movements</Link>,
+      },
+    ],
+  },
+  {
+    key: "savings",
+    icon: <LocalShippingIcon />,
+    permission: "",
+    label: "Saving Accounts",
+    children: [
+      {
+        key: "savings-list",
+        icon: <DashboardIcon />,
+        permission: "",
+        label: <Link to="savings">All Accounts</Link>,
+      },
+    ],
+  },
+  {
+    key: "bonds",
+    icon: <DescriptionIcon />,
+    permission: "",
+    label: "Bonds",
+    children: [
+      {
+        key: "bonds-list",
+        icon: <DashboardIcon />,
+        permission: "",
+        label: <Link to="bonds">All Bonds</Link>,
+      },
+    ],
+  },
+];
+
+function findInNestedArray(array, predicate) {
+  // look directly into the array
+  let found = array.find((element) => predicate(element));
+
+  // if i don't find the element, i look recursively into the array
+  if (!found) {
+    for (const element of array) {
+      if (element.children) {
+        found = findInNestedArray(element.children, predicate);
+        if (found) {
+          break;
+        }
+      }
+    }
+  }
+
+  return found;
+}
+
+const KolaSidebar = () => {
+  const auth = useAuth();
+  const { setMenuSelection } = useMenuSelection();
+
+  const {
+    token: { colorBgContainer },
+  } = theme.useToken();
+
+  const [openKeys, setOpenKeys] = useState(["sub1"]);
+
+  const updateMenuContext = ({ key }) => {
+    const menuItem = findInNestedArray(
+      items,
+      (element) => element["key"] === key
+    );
+
+    setMenuSelection(menuItem["breadcrumb"] || [{ title: key }]);
+  };
+
+    const rootSubmenuKeys = [
+    "stocks",
+    "savings",
+    "bonds",
+  ];
+
+  const onOpenChange = (keys) => {
+    const latestOpenKey = keys.find((key) => openKeys.indexOf(key) === -1);
+
+    if (latestOpenKey && rootSubmenuKeys.indexOf(latestOpenKey) === -1) {
+      // If the new open key is not a root-level menu, add it to openKeys
+      setOpenKeys(keys);
+    } else {
+      // If it's a root-level menu, close others and open only this one
+      setOpenKeys(latestOpenKey ? [latestOpenKey] : []);
+    }
+  };
+
+  const permissions = auth ? auth.permissions : [];
+
+  const allowed_items = items
+    .map((item) => {
+      // Clone the item to avoid direct mutations
+      const newItem = { ...item };
+
+      if (!newItem.children) {
+        // For parent items without a 'children' property
+        // Allow items with empty permission or if the permission is included in user permissions
+        return newItem.permission === "" || permissions.includes(newItem.permission) ? newItem : null;
+      } else {
+        // For parent items with 'children', create a new array for the filtered children
+        const filteredChildren = newItem.children.filter((child) =>
+          child.permission === "" || permissions.includes(child.permission)
+        );
+
+        if (filteredChildren.length > 0) {
+          // If there are allowed children, update the newItem's children and return newItem
+          newItem.children = filteredChildren;
+          return newItem;
+        } else {
+          // If no children are allowed, do not include the parent item
+          return null;
+        }
+      }
+    })
+    .filter(Boolean); // This removes any null entries, effectively filtering the list
+
+  return (
+    <Sider
+      breakpoint="lg"
+      collapsedWidth="0"
+      width={300}
+      style={{
+        background: colorBgContainer,
+      }}
+    >
+      <Space
+        direction="vertical"
+        size="large"
+        style={{ display: "flex", paddingTop: 24 }}
+      >
+        <Link to="/">
+          <img
+            src={"/investments-logo.jpg"}
+            alt="Logo"
+            style={{
+              height: "150px",
+              display: "block",
+              marginLeft: "auto",
+              marginRight: "auto",
+            }}
+          />
+        </Link>
+        <Menu
+          mode="inline"
+          openKeys={openKeys}
+          onOpenChange={onOpenChange}
+          onSelect={updateMenuContext}
+          style={{
+            // width: 256,
+            height: "100%",
+            borderRight: 0,
+          }}
+          items={allowed_items}
+        />
+        <div className="sidebar-spacer"></div>
+      </Space>
+    </Sider>
+  );
+};
+export default KolaSidebar;

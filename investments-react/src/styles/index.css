@@ -1,0 +1,25 @@
+/* Import all global styles */
+@import './globals/base.css';
+@import './globals/typography.css';
+@import './globals/variables.css';
+/* @import './globals/antd.css'; */
+
+/* Layout styles */
+@import './layout/buttons.css';
+@import './layout/footer.css';
+@import './layout/sidebar.css';
+@import './layout/topnavigation.css';
+@import './layout/weekselector.css';
+@import './layout/table.css';
+@import './layout/menu.css';
+@import './layout/selectors.css';
+@import './layout/deliverytours.css';
+@import './layout/pdfs.css';
+@import './layout/tabs.css';
+
+/* Pages styles */
+@import './pages/login.css';
+
+/* Theme styles */
+@import './themes/antd-overrides.css';
+@import './themes/light-dark.css'

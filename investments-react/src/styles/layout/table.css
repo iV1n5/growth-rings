@@ -1,0 +1,290 @@
+.custom-forecast-table {
+  border-radius: var(--border-radius);
+  overflow: hidden;
+  /* Multi-layered shadow for 3D effect */
+  box-shadow: 
+  0 2px 4px rgba(34, 108, 71, 0.1),
+  0 4px 8px rgba(34, 108, 71, 0.15),
+  0 8px 16px rgba(34, 108, 71, 0.1),
+  0 16px 32px rgba(34, 108, 71, 0.05);
+  
+  /* Subtle border for definition */
+  border: 1px solid rgba(0, 0, 0, 0.1);
+}
+
+
+.custom-forecast-table .ant-table {
+  border-radius: var(--table-border-radius) !important;
+  border: 1px solid #f0f0f0;
+}
+
+.custom-forecast-table .ant-table-container {
+  border-radius: var(--table-border-radius) !important;
+}
+
+.custom-forecast-table .ant-table-thead > tr > th {
+  background-color: var(--color-primary-light) !important;
+  color: rgb(10, 9, 9) !important;
+  font-weight: 600 !important;
+  text-align: center !important;
+  border-bottom: 2px solid var(--color-primary) !important;
+}
+
+.custom-auswertung-table .ant-table-thead > tr > th {
+  background-color: rgb(245, 214, 214) !important;
+  color: rgb(10, 9, 9) !important;
+  font-weight: 600 !important;
+  text-align: center !important;
+  border-bottom: 2px solid var(--color-primary) !important;
+}
+
+.custom-forecast-table .ant-table-thead > tr:first-child > th:first-child {
+  border-top-left-radius: var(--border-radius) !important;
+}
+
+.custom-forecast-table .ant-table-thead > tr:first-child > th:last-child {
+  border-top-right-radius: var(--border-radius) !important;
+}
+
+.checkbox-column-title {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font-size: 0.7em !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  
+}
+.raw-material-column-title {
+  writing-mode: horizontal-tb !important;
+  transform: none !important;
+  font-size: 0.7em !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  text-align: center !important;
+}
+
+
+/* Make Popconfirm buttons equal width */
+.ant-popconfirm .ant-popconfirm-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.ant-popconfirm .ant-popconfirm-buttons .ant-btn {
+  flex: 1;
+  min-width: 60px; /* Adjust as needed */
+}
+
+.green-checkbox .ant-checkbox-checked .ant-checkbox-inner {
+  background-color: #d5eac4 !important;
+  border-color: #d5eac4 !important;
+}
+
+.summary-row {
+  background-color: #f5f5f5;
+  border-top: 2px solid #d9d9d9;
+  font-weight: 700;
+}
+
+.summary-row td {
+  font-weight: 700;
+}
+
+/* changes the fine white lines in the headers of the tables
+/* .ant-table-thead > tr > th::before,
+.ant-table-thead > tr > th::after {
+  background-color: var(--color-primary) !important;
+} */
+
+.sum-text {
+  font-weight: 700;
+  margin-top: 2.5em;
+}
+
+.small-explainer-text {
+  font-size: 0.7em;
+  color: #34733f;
+  margin-top: 0.5em;
+  margin-left: 0.5em;
+}
+ 
+.tiny-title {
+  font-size: 0.6em;
+}
+
+.backup-title {
+  font-size: 0.8em;
+}
+
+.variation-separator {
+  border-left: 2px solid #e8e8e8;
+  padding-left: 8px;
+}
+
+
+.sticky-column {
+  position: sticky !important;
+  left: 0 !important;
+  z-index: 10 !important;
+  background: white !important;
+  box-shadow: 2px 0 4px rgba(0,0,0,0.1) !important;
+}
+
+.ant-table-thead .sticky-column {
+  background: #fafafa !important;
+}
+
+.changed-day {
+  color: red;
+  font-weight: bold;
+}
+
+.read-only-amounts-planning {
+  font-size: 0.85em !important;
+}
+
+/* Summary row height and font size */
+.ant-table-summary tr {
+  background-color: #c5edb1 !important; /* COLOR of the summary rows! */
+  height: 32px !important; /* Reduce row height */
+}
+
+.ant-table-summary td {
+  background-color: #c5edb1 !important;  /* COLOR of the summary rows! */
+  font-size: 0.9em !important; /* Smaller font */
+  padding-top: 4px !important; /* Reduce top padding */
+  padding-bottom: 4px !important; /* Reduce bottom padding */
+  line-height: 1.2 !important; /* Tighter line height */
+}
+
+/* Ensure the content inside summary cells also follows the font size */
+.ant-table-summary td div {
+  font-size: 0.9em !important;
+  line-height: 1.2 !important;
+}
+
+.ant-table-summary tr:first-child {
+  border-top: 2px solid #c5edb1;
+}
+
+.ant-table-summary td {
+  font-weight: 600;
+}
+
+.summary-cell-alignment {
+  text-align: center !important;
+  /* padding-left: 8px !important; */
+  /* padding-right: 8px !important; */
+}
+
+.ant-table-summary .ant-table-cell {
+  text-align: center !important;
+}
+
+.summary-cell-left {
+  text-align: left !important;
+}
+
+.summary-cell-right {
+  text-align: right !important;
+}
+
+.summary-cell-center {
+  text-align: center !important;
+}
+
+.packing-list-mode {
+  font-weight: bold;
+  margin-top: 1.5em;
+  color: rgb(119, 34, 34);
+  font-size: 1.1em;
+}
+/* 
+.custom-error-message {
+  font-size: 1.2em;
+  font-weight: 500;
+  width: 30em;
+  
+  border-radius: 8px;
+  border-color: #ff4d4f;
+  padding: 12px 16px;
+  box-shadow: 0 4px 12px rgba(255, 77, 79, 0.3);
+} */
+
+.custom-error-message .ant-message-notice-content {
+  background-color: #ff4d4f;
+  color: rgb(8, 7, 7);
+  font-size: 1.2em;
+  font-weight: 500;
+  width: 30em;
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(255, 77, 79, 0.3) !important;
+  
+}
+
+/* COLOR of the first summary row in harvest planning table */
+.custom-forecast-table .ant-table-summary tr:first-child td {
+  background-color: #e6f7ff !important;
+  border-top: 2px solid #1890ff !important;
+  border-bottom: 2px solid #1890ff !important;}
+
+.bordered-table {
+  border: 1px solid var(--color-primary) !important;
+  border-radius: 5px;
+}
+
+.order-info {
+  background: #f7eaf0;
+  border: 1px solid #dbc0d5;
+  border-radius: 6px;
+  padding: 16px;
+  margin-top: 1em;
+  margin-bottom: 1em;
+  max-width: 30em;
+  width: 100%;
+}
+
+.order-row {
+  display: flex;
+  align-items: center;
+  margin-bottom: 8px;
+  font-size: 14px;
+}
+
+.order-row:last-child {
+  margin-bottom: 0;
+}
+
+.order-label {
+  font-weight: 500;
+  min-width: 140px;
+  color: #666;
+}
+
+.order-value {
+  flex: 1;
+  margin-left: 8px;
+  color: #333;
+}
+
+.past-warning-message {
+  margin-top: 2.5em;
+  padding: 5px;
+  background: #fff7e6;
+  border: 1px solid #ffd591;
+  border-radius: 6px;
+  width: 40em;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.past-warning-message__icon {
+  color: #ffa800;
+}
+
+.custom-table-header .ant-table-thead > tr > th {
+  background-color: #ffa800 !important;
+}
