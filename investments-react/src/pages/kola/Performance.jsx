@@ -62,6 +62,20 @@ export default function Performance() {
           acc.interest_value_neat + (record.interest_value_neat || 0),
         current_value_neat:
           acc.current_value_neat + (record.current_value_neat || 0),
+        interest_percentage_gross:
+          ((acc.interest_value_gross + (record.interest_value_gross || 0)) /
+            (acc.sum_bought +
+              (record.sum_bought || 0) +
+              acc.sum_sold +
+              (record.sum_sold || 0))) *
+          100, // interest percentage gross
+        interest_percentage_neat:
+          ((acc.interest_value_neat + (record.interest_value_neat || 0)) /
+            (acc.sum_bought +
+              (record.sum_bought || 0) +
+              acc.sum_sold +
+              (record.sum_sold || 0))) *
+          100, // interest percentage neat
       }),
       {
         sum_bought: 0,
@@ -73,10 +87,26 @@ export default function Performance() {
         tax_value: 0,
         interest_value_neat: 0,
         current_value_neat: 0,
+        interest_percentage_gross: 0,
+        interest_percentage_neat: 0,
       },
     );
 
-    return totals;
+    return {
+      sum_bought: Number(totals.sum_bought).toFixed(2) + " €",
+      sum_sold: Number(totals.sum_sold).toFixed(2) + " €",
+      sum_fees: Number(totals.sum_fees).toFixed(2) + " €",
+      interest_value_gross:
+        Number(totals.interest_value_gross).toFixed(2) + " €",
+      current_value_gross: Number(totals.current_value_gross).toFixed(2) + " €",
+      tax_value: Number(totals.tax_value).toFixed(2) + " €",
+      interest_value_neat: Number(totals.interest_value_neat).toFixed(2) + " €",
+      current_value_neat: Number(totals.current_value_neat).toFixed(2) + " €",
+      interest_percentage_gross:
+        Number(totals.interest_percentage_gross).toFixed(2) + " %",
+      interest_percentage_neat:
+        Number(totals.interest_percentage_neat).toFixed(2) + " %",
+    };
   }, [data]);
 
   const summaryRows = useMemo(
@@ -92,19 +122,10 @@ export default function Performance() {
           "tax_value",
           "interest_value_neat",
           "current_value_neat",
+          "interest_percentage_gross",
+          "interest_percentage_neat",
         ],
         data: summaryData,
-        suffix: " €",
-        render: {
-          sum_bought: (value) => Number(value).toFixed(2) + " €",
-          sum_sold: (value) => Number(value).toFixed(2) + " €",
-          sum_fees: (value) => Number(value).toFixed(2) + " €",
-          interest_value_gross: (value) => Number(value).toFixed(2) + " €",
-          current_value_gross: (value) => Number(value).toFixed(2) + " €",
-          tax_value: (value) => Number(value).toFixed(2) + " €",
-          interest_value_neat: (value) => Number(value).toFixed(2) + " €",
-          current_value_neat: (value) => Number(value).toFixed(2) + " €",
-        },
         style: {
           backgroundColor: "#fafafa",
           fontWeight: "bold",
