@@ -1,0 +1,289 @@
+import React, { useState, useMemo, useCallback, useEffect } from "react";
+import { EditableTable } from "../../components/tables";
+import axiosService from "../../helpers/axios";
+import {
+  createStringSorter,
+  createNumberSorter,
+  createDateSorter,
+} from "../../utils";
+import dayjs from "dayjs";
+import { Checkbox } from "antd";
+
+const API_ENDPOINTS = {
+  list: "nala/api/performance/",
+  create: "nala/api/performance/",
+  update: "nala/api/performance/",
+  delete: "nala/api/performance/",
+};
+
+export default function Performance() {
+  const [data, setData] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [byPlatform, setByPlatform] = useState(true);
+
+  const fetchData = useCallback(async () => {
+    setLoading(true);
+
+    try {
+      const response = await axiosService.get(API_ENDPOINTS.list, {
+        params: { by_platform: byPlatform },
+      });
+      setData(response.data);
+    } catch (error) {
+      console.error("Failed to fetch data:", error);
+    } finally {
+      setLoading(false);
+    }
+  }, [byPlatform]);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData, byPlatform]);
+
+  const columns = [
+    {
+      title: "Type",
+      dataIndex: "stock_type",
+      key: "stock_type",
+      width: "8em",
+      align: "center",
+      sorter: createStringSorter("stock_type"),
+      showSorterTooltip: false,
+    },
+    {
+      title: "Stock",
+      dataIndex: "stock_name",
+      key: "stock_name",
+      width: "12em",
+      align: "left",
+      sorter: createStringSorter("stock_name"),
+      showSorterTooltip: false,
+    },
+    {
+      title: "Ticker",
+      dataIndex: "stock_ticker",
+      key: "stock_ticker",
+      width: "5em",
+      align: "left",
+      sorter: createStringSorter("stock_ticker"),
+      showSorterTooltip: false,
+    },
+    {
+      title: "Platform",
+      dataIndex: "platform_name",
+      key: "platform_name",
+      width: "15em",
+      align: "left",
+      sorter: createStringSorter("platform_name"),
+      showSorterTooltip: false,
+    },
+    {
+      title: "Bought",
+      dataIndex: "sum_bought",
+      key: "sum_bought",
+      width: "8em",
+      align: "right",
+      sorter: createNumberSorter("sum_bought"),
+      showSorterTooltip: false,
+      render: (value) => (value ? Number(value).toFixed(2) + " €" : ""),
+    },
+    {
+      title: "Sold",
+      dataIndex: "sum_sold",
+      key: "sum_sold",
+      width: "8em",
+      align: "right",
+      sorter: createNumberSorter("sum_sold"),
+      showSorterTooltip: false,
+      render: (value) => (value ? Number(value).toFixed(2) + " €" : ""),
+    },
+    {
+      title: "First Date",
+      dataIndex: "first_date",
+      key: "first_date",
+      width: "10em",
+      align: "center",
+      sorter: createDateSorter("first_date"),
+      showSorterTooltip: false,
+      render: (value) => (value ? dayjs(value).format("DD.MM.YYYY") : ""),
+    },
+    {
+      title: "Duration (days)",
+      dataIndex: "duration",
+      key: "duration",
+      width: "10em",
+      align: "right",
+      sorter: createNumberSorter("duration"),
+      showSorterTooltip: false,
+    },
+    {
+      title: "Current Unit Value",
+      dataIndex: "current_unit_value",
+      key: "current_unit_value",
+      width: "12em",
+      align: "right",
+      sorter: createNumberSorter("current_unit_value"),
+      showSorterTooltip: false,
+      render: (value) => (value ? Number(value).toFixed(3) + " €" : ""),
+    },
+    {
+      title: "Avg Unit Value",
+      dataIndex: "average_unit_value",
+      key: "average_unit_value",
+      width: "12em",
+      align: "right",
+      sorter: createNumberSorter("average_unit_value"),
+      showSorterTooltip: false,
+      render: (value) => (value ? Number(value).toFixed(3) + " €" : ""),
+    },
+    {
+      title: "Quantity",
+      dataIndex: "remaining_quantity",
+      key: "remaining_quantity",
+      width: "10em",
+      align: "right",
+      sorter: createNumberSorter("remaining_quantity"),
+      showSorterTooltip: false,
+      render: (value) => (value ? Number(value).toFixed(6) : ""),
+    },
+    {
+      title: "Interest % (Gross)",
+      dataIndex: "interest_percentage_gross",
+      key: "interest_percentage_gross",
+      width: "12em",
+      align: "right",
+      sorter: createNumberSorter("interest_percentage_gross"),
+      showSorterTooltip: false,
+      render: (value) => (value ? Number(value).toFixed(2) + " %" : ""),
+    },
+    {
+      title: "Interest € (Gross)",
+      dataIndex: "interest_value_gross",
+      key: "interest_value_gross",
+      width: "12em",
+      align: "right",
+      sorter: createNumberSorter("interest_value_gross"),
+      showSorterTooltip: false,
+      render: (value) => (value ? Number(value).toFixed(2) + " €" : ""),
+    },
+    {
+      title: "Current Value (Gross)",
+      dataIndex: "current_value_gross",
+      key: "current_value_gross",
+      width: "14em",
+      align: "right",
+      sorter: createNumberSorter("current_value_gross"),
+      showSorterTooltip: false,
+      render: (value) => (value ? Number(value).toFixed(2) + " €" : ""),
+    },
+    {
+      title: "Tax %",
+      dataIndex: "tax_percentage",
+      key: "tax_percentage",
+      width: "10em",
+      align: "right",
+      sorter: createNumberSorter("tax_percentage"),
+      showSorterTooltip: false,
+      render: (value) => (value ? Number(value).toFixed(2) + " %" : ""),
+    },
+    {
+      title: "Tax €",
+      dataIndex: "tax_value",
+      key: "tax_value",
+      width: "10em",
+      align: "right",
+      sorter: createNumberSorter("tax_value"),
+      showSorterTooltip: false,
+      render: (value) => (value ? Number(value).toFixed(2) + " €" : ""),
+    },
+    {
+      title: "Interest % (Net)",
+      dataIndex: "interest_percentage_neat",
+      key: "interest_percentage_neat",
+      width: "12em",
+      align: "right",
+      sorter: createNumberSorter("interest_percentage_neat"),
+      showSorterTooltip: false,
+      render: (value) => (value ? Number(value).toFixed(2) + " %" : ""),
+    },
+    {
+      title: "Interest € (Net)",
+      dataIndex: "interest_value_neat",
+      key: "interest_value_neat",
+      width: "12em",
+      align: "right",
+      sorter: createNumberSorter("interest_value_neat"),
+      showSorterTooltip: false,
+      render: (value) => (value ? Number(value).toFixed(2) + " €" : ""),
+    },
+    {
+      title: "Current Value (Net)",
+      dataIndex: "current_value_neat",
+      key: "current_value_neat",
+      width: "14em",
+      align: "right",
+      sorter: createNumberSorter("current_value_neat"),
+      showSorterTooltip: false,
+      render: (value) => (value ? Number(value).toFixed(2) + " €" : ""),
+    },
+  ];
+
+  const customSave = useCallback((record) => {
+    const savedRecord = { ...record };
+
+    // Check if both value and quantity are provided
+    if (savedRecord.value && savedRecord.quantity) {
+      throw new Error("Cannot provide both total value and quantity");
+    }
+
+    // If value exists and unit_value exists, calculate quantity
+    if (savedRecord.value && savedRecord.unit_value) {
+      savedRecord.quantity =
+        Number(savedRecord.value) / Number(savedRecord.unit_value);
+    }
+
+    if (savedRecord.fee == undefined || savedRecord.fee === null) {
+      savedRecord.fee = 0;
+    }
+
+    // Always delete value field before saving
+    delete savedRecord.value;
+
+    return savedRecord;
+  }, []);
+
+  return (
+    <div>
+      <h1>Performance</h1>
+      <div style={{ marginBottom: 16 }}>
+        <Checkbox
+          checked={byPlatform}
+          onChange={(e) => setByPlatform(e.target.checked)}
+        >
+          by platform
+        </Checkbox>
+      </div>
+      <EditableTable
+        columns={columns}
+        apiEndpoints={{
+          list: API_ENDPOINTS.list,
+          create: API_ENDPOINTS.create,
+          update: API_ENDPOINTS.update,
+          delete: API_ENDPOINTS.delete,
+        }}
+        scroll={{ x: "max-content" }}
+        initialData={data}
+        onDataChange={setData}
+        showActions={false}
+        customSave={customSave}
+        permissions={{
+          canAdd: false,
+          canEdit: false,
+          canDelete: false,
+        }}
+        pagination={false}
+        showSearchBar={true}
+      />
+    </div>
+  );
+}

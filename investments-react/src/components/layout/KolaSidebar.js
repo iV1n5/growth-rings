@@ -40,6 +40,12 @@ const items = [
         permission: "",
         label: <Link to="movements">Movements</Link>,
       },
+       {
+        key: "stocks-performance",
+        icon: <CompareArrowsIcon />,
+        permission: "",
+        label: <Link to="performance">Performance</Link>,
+      },
     ],
   },
   {

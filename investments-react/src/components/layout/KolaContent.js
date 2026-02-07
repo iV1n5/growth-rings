@@ -113,6 +113,14 @@ export default function KolaContent() {
               </ProtectedRoute>
             }
           />
+            <Route
+            path="/PERFORMANCE/"
+            element={
+              <ProtectedRoute>
+                <KolaPages.PERFORMANCE />
+              </ProtectedRoute>
+            }
+          />
          
 
 

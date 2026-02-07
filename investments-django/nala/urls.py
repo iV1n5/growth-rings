@@ -1,4 +1,5 @@
 from django.urls import path, include
+from .views import PerformanceView
 
 from .routers import router
 
@@ -6,9 +7,5 @@ app_name = "nala"
 
 urlpatterns = [
     path("api/", include(router.urls)),
-    # path(
-    #     "api/raw-material-product-overview/",
-    #     raw_material_product_overview,
-    #     name="raw_material_product_overview",
-    # ),
+    path("api/performance/", PerformanceView.as_view(), name="performance"),
 ]

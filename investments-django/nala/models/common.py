@@ -25,6 +25,7 @@ class Stock(models.Model):
     isin = models.CharField(max_length=12, blank=True, null=True)
     name = models.CharField(max_length=100, blank=True, null=True)
     description = models.CharField(max_length=255, blank=True, null=True)
+    tax_percentage = 0.26
 
     # @property
     # def current_value(self):
