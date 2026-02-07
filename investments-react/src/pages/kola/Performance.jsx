@@ -42,6 +42,79 @@ export default function Performance() {
     fetchData();
   }, [fetchData, byPlatform]);
 
+  // Calculate summary data
+  const summaryData = useMemo(() => {
+    if (data.length === 0) return {};
+
+    const totals = data.reduce(
+      (acc, record) => ({
+        sum_bought: acc.sum_bought + (record.sum_bought || 0),
+        sum_sold: acc.sum_sold + (record.sum_sold || 0),
+        sum_fees: acc.sum_fees + (record.sum_fees || 0),
+        remaining_quantity:
+          acc.remaining_quantity + (record.remaining_quantity || 0),
+        interest_value_gross:
+          acc.interest_value_gross + (record.interest_value_gross || 0),
+        current_value_gross:
+          acc.current_value_gross + (record.current_value_gross || 0),
+        tax_value: acc.tax_value + (record.tax_value || 0),
+        interest_value_neat:
+          acc.interest_value_neat + (record.interest_value_neat || 0),
+        current_value_neat:
+          acc.current_value_neat + (record.current_value_neat || 0),
+      }),
+      {
+        sum_bought: 0,
+        sum_sold: 0,
+        sum_fees: 0,
+        remaining_quantity: 0,
+        interest_value_gross: 0,
+        current_value_gross: 0,
+        tax_value: 0,
+        interest_value_neat: 0,
+        current_value_neat: 0,
+      },
+    );
+
+    return totals;
+  }, [data]);
+
+  const summaryRows = useMemo(
+    () => [
+      {
+        label: "Total",
+        columns: [
+          "sum_bought",
+          "sum_sold",
+          "sum_fees",
+          "interest_value_gross",
+          "current_value_gross",
+          "tax_value",
+          "interest_value_neat",
+          "current_value_neat",
+        ],
+        data: summaryData,
+        suffix: " €",
+        render: {
+          sum_bought: (value) => Number(value).toFixed(2) + " €",
+          sum_sold: (value) => Number(value).toFixed(2) + " €",
+          sum_fees: (value) => Number(value).toFixed(2) + " €",
+          interest_value_gross: (value) => Number(value).toFixed(2) + " €",
+          current_value_gross: (value) => Number(value).toFixed(2) + " €",
+          tax_value: (value) => Number(value).toFixed(2) + " €",
+          interest_value_neat: (value) => Number(value).toFixed(2) + " €",
+          current_value_neat: (value) => Number(value).toFixed(2) + " €",
+        },
+        style: {
+          backgroundColor: "#fafafa",
+          fontWeight: "bold",
+          borderTop: "2px solid #d9d9d9",
+        },
+      },
+    ],
+    [summaryData],
+  );
+
   const columns = [
     {
       title: "Stock",
@@ -203,7 +276,7 @@ export default function Performance() {
       title: "Tax %",
       dataIndex: "tax_percentage",
       key: "tax_percentage",
-      width: "10em",
+      width: "6em",
       align: "right",
       sorter: createNumberSorter("tax_percentage"),
       showSorterTooltip: false,
@@ -213,7 +286,7 @@ export default function Performance() {
       title: "Tax €",
       dataIndex: "tax_value",
       key: "tax_value",
-      width: "10em",
+      width: "7em",
       align: "right",
       sorter: createNumberSorter("tax_value"),
       showSorterTooltip: false,
@@ -311,6 +384,8 @@ export default function Performance() {
         }}
         pagination={false}
         showSearchBar={true}
+        summaryRows={summaryRows}
+        summaryLabelColumnIndex={0}
       />
     </div>
   );

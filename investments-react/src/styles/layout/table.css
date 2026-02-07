@@ -153,7 +153,7 @@
 
 .ant-table-summary td {
   background-color: #c5edb1 !important;  /* COLOR of the summary rows! */
-  font-size: 0.9em !important; /* Smaller font */
+  font-size: 1em !important; /* Smaller font */
   padding-top: 4px !important; /* Reduce top padding */
   padding-bottom: 4px !important; /* Reduce bottom padding */
   line-height: 1.2 !important; /* Tighter line height */
@@ -161,7 +161,7 @@
 
 /* Ensure the content inside summary cells also follows the font size */
 .ant-table-summary td div {
-  font-size: 0.9em !important;
+  font-size: 1em !important;
   line-height: 1.2 !important;
 }
 
