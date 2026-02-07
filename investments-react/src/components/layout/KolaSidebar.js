@@ -4,45 +4,46 @@ import { Layout, Space, Menu, theme } from "antd";
 import { useAuth } from "../../hooks/authContext";
 import { useMenuSelection } from "../../hooks/menuContext";
 
-import DescriptionIcon from '@mui/icons-material/Description';
-import LocalShippingIcon from '@mui/icons-material/LocalShipping';
+import DescriptionIcon from "@mui/icons-material/Description";
+import LocalShippingIcon from "@mui/icons-material/LocalShipping";
 
-import QrCodeIcon from '@mui/icons-material/QrCode';
-import CycloneIcon from '@mui/icons-material/Cyclone';
-import CompareArrowsIcon from '@mui/icons-material/CompareArrows';
-import DashboardIcon from '@mui/icons-material/Dashboard';
+import AccountBalanceIcon from "@mui/icons-material/AccountBalance";
+import TrendingUpIcon from "@mui/icons-material/TrendingUp";
+import FormatListNumberedIcon from "@mui/icons-material/FormatListNumbered";
+import WalletIcon from "@mui/icons-material/Wallet";
+import DashboardIcon from "@mui/icons-material/Dashboard";
+import SavingsIcon from "@mui/icons-material/Savings";
 
 const { Sider } = Layout;
 
 const items = [
   {
-        key: "stocks-platforms",
-        icon: <QrCodeIcon />,
-        permission: "",
-        label: <Link to="tradingplatforms">Trading Platforms</Link>,
-      },
+    key: "stocks-platforms",
+    icon: <AccountBalanceIcon />,
+    permission: "",
+    label: <Link to="tradingplatforms">Trading Platforms</Link>,
+  },
   {
     key: "stocks",
-    icon: <CycloneIcon />,
+    icon: <WalletIcon />,
     permission: "",
     label: "Stocks",
     children: [
-      
       {
         key: "stocks-list",
-        icon: <DashboardIcon />,
+        icon: <WalletIcon />,
         permission: "",
         label: <Link to="stocks">Stocks</Link>,
       },
       {
         key: "stocks-movements",
-        icon: <CompareArrowsIcon />,
+        icon: <FormatListNumberedIcon />,
         permission: "",
         label: <Link to="movements">Movements</Link>,
       },
-       {
+      {
         key: "stocks-performance",
-        icon: <CompareArrowsIcon />,
+        icon: <TrendingUpIcon />,
         permission: "",
         label: <Link to="performance">Performance</Link>,
       },
@@ -50,32 +51,32 @@ const items = [
   },
   {
     key: "savings",
-    icon: <LocalShippingIcon />,
+    icon: <SavingsIcon />,
     permission: "",
     label: "Saving Accounts",
     children: [
       {
         key: "savings-list",
-        icon: <DashboardIcon />,
+        icon: <FormatListNumberedIcon />,
         permission: "",
         label: <Link to="savings">All Accounts</Link>,
       },
     ],
   },
-  {
-    key: "bonds",
-    icon: <DescriptionIcon />,
-    permission: "",
-    label: "Bonds",
-    children: [
-      {
-        key: "bonds-list",
-        icon: <DashboardIcon />,
-        permission: "",
-        label: <Link to="bonds">All Bonds</Link>,
-      },
-    ],
-  },
+  // {
+  //   key: "bonds",
+  //   icon: <DescriptionIcon />,
+  //   permission: "",
+  //   label: "Bonds",
+  //   children: [
+  //     {
+  //       key: "bonds-list",
+  //       icon: <DashboardIcon />,
+  //       permission: "",
+  //       label: <Link to="bonds">All Bonds</Link>,
+  //     },
+  //   ],
+  // },
 ];
 
 function findInNestedArray(array, predicate) {
@@ -110,17 +111,13 @@ const KolaSidebar = () => {
   const updateMenuContext = ({ key }) => {
     const menuItem = findInNestedArray(
       items,
-      (element) => element["key"] === key
+      (element) => element["key"] === key,
     );
 
     setMenuSelection(menuItem["breadcrumb"] || [{ title: key }]);
   };
 
-    const rootSubmenuKeys = [
-    "stocks",
-    "savings",
-    "bonds",
-  ];
+  const rootSubmenuKeys = ["stocks", "savings", "bonds"];
 
   const onOpenChange = (keys) => {
     const latestOpenKey = keys.find((key) => openKeys.indexOf(key) === -1);
@@ -144,11 +141,15 @@ const KolaSidebar = () => {
       if (!newItem.children) {
         // For parent items without a 'children' property
         // Allow items with empty permission or if the permission is included in user permissions
-        return newItem.permission === "" || permissions.includes(newItem.permission) ? newItem : null;
+        return newItem.permission === "" ||
+          permissions.includes(newItem.permission)
+          ? newItem
+          : null;
       } else {
         // For parent items with 'children', create a new array for the filtered children
-        const filteredChildren = newItem.children.filter((child) =>
-          child.permission === "" || permissions.includes(child.permission)
+        const filteredChildren = newItem.children.filter(
+          (child) =>
+            child.permission === "" || permissions.includes(child.permission),
         );
 
         if (filteredChildren.length > 0) {
@@ -179,10 +180,10 @@ const KolaSidebar = () => {
       >
         <Link to="/">
           <img
-            src={"/investments-logo.jpg"}
+            src={"/investments-logo.png"}
             alt="Logo"
             style={{
-              height: "150px",
+              height: "250px",
               display: "block",
               marginLeft: "auto",
               marginRight: "auto",

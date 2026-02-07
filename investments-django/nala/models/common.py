@@ -3,6 +3,7 @@ import requests
 from decimal import Decimal
 from django.db import models
 from django.utils import timezone
+from django.core.cache import cache
 
 
 class ActionType(models.TextChoices):
@@ -31,33 +32,58 @@ class Stock(models.Model):
     tax_percentage = 0.26
 
     def get_exchange_rate_to_eur(self, from_currency):
-        """Get exchange rate from currency to EUR"""
+        """Get exchange rate from currency to EUR (cached for 1 minute)"""
         if from_currency == "EUR":
             return Decimal("1.0")
 
-        # Free API: https://api.exchangerate-api.com/v4/latest/
+        # Try to get from cache first
+        cache_key = f"exchange_rate_{from_currency}_EUR"
+        cached_rate = cache.get(cache_key)
+
+        if cached_rate:
+            return Decimal(str(cached_rate))
+
+        # Fetch from API
         try:
             response = requests.get(
                 f"https://api.exchangerate-api.com/v4/latest/{from_currency}", timeout=5
             )
             data = response.json()
             rate = data["rates"]["EUR"]
+
+            # Cache for 600 seconds (10 minute)
+            cache.set(cache_key, rate, 600)
+
             return Decimal(str(rate))
         except Exception:
             return None
 
     @property
     def current_market_value(self):
-        """Fetch current market price and convert to EUR"""
+        """Fetch current market price and convert to EUR (cached for 1 minute)"""
         if not self.ticker:
             return None
 
-        stock = yf.Ticker(self.ticker)
-        price = stock.info.get("currentPrice") or stock.info.get("regularMarketPrice")
-        currency = stock.info.get("currency", "EUR")
+        # Try to get from cache first
+        cache_key = f"stock_price_{self.ticker}"
+        cached_data = cache.get(cache_key)
 
-        if not price:
-            return None
+        if cached_data:
+            price = cached_data["price"]
+            currency = cached_data["currency"]
+        else:
+            # Fetch from Yahoo Finance
+            stock = yf.Ticker(self.ticker)
+            price = stock.info.get("currentPrice") or stock.info.get(
+                "regularMarketPrice"
+            )
+            currency = stock.info.get("currency", "EUR")
+
+            if not price:
+                return None
+
+            # Cache for 600 seconds (10 minutes)
+            cache.set(cache_key, {"price": price, "currency": currency}, 600)
 
         if currency == "EUR":
             return Decimal(str(price))

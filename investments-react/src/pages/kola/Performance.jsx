@@ -18,6 +18,15 @@ const API_ENDPOINTS = {
   delete: "nala/api/performance/",
 };
 
+// Helper function to format currency with thousands separator
+const formatCurrency = (value, decimals = 2) => {
+  if (!value && value !== 0) return "";
+  return Number(value).toLocaleString('it-IT', {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals
+  });
+};
+
 export default function Performance() {
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -93,19 +102,16 @@ export default function Performance() {
     );
 
     return {
-      sum_bought: Number(totals.sum_bought).toFixed(2) + " €",
-      sum_sold: Number(totals.sum_sold).toFixed(2) + " €",
-      sum_fees: Number(totals.sum_fees).toFixed(2) + " €",
-      interest_value_gross:
-        Number(totals.interest_value_gross).toFixed(2) + " €",
-      current_value_gross: Number(totals.current_value_gross).toFixed(2) + " €",
-      tax_value: Number(totals.tax_value).toFixed(2) + " €",
-      interest_value_neat: Number(totals.interest_value_neat).toFixed(2) + " €",
-      current_value_neat: Number(totals.current_value_neat).toFixed(2) + " €",
-      interest_percentage_gross:
-        Number(totals.interest_percentage_gross).toFixed(2) + " %",
-      interest_percentage_neat:
-        Number(totals.interest_percentage_neat).toFixed(2) + " %",
+      sum_bought: formatCurrency(totals.sum_bought, 2) + " €",
+      sum_sold: formatCurrency(totals.sum_sold, 2) + " €",
+      sum_fees: formatCurrency(totals.sum_fees, 2) + " €",
+      interest_value_gross: formatCurrency(totals.interest_value_gross, 2) + " €",
+      current_value_gross: formatCurrency(totals.current_value_gross, 2) + " €",
+      tax_value: formatCurrency(totals.tax_value, 2) + " €",
+      interest_value_neat: formatCurrency(totals.interest_value_neat, 2) + " €",
+      current_value_neat: formatCurrency(totals.current_value_neat, 2) + " €",
+      interest_percentage_gross: formatCurrency(totals.interest_percentage_gross, 2) + " %",
+      interest_percentage_neat: formatCurrency(totals.interest_percentage_neat, 2) + " %",
     };
   }, [data]);
 
@@ -141,7 +147,7 @@ export default function Performance() {
       title: "Stock",
       dataIndex: "stock_name",
       key: "stock_name",
-      width: "12em",
+      width: "9em",
       align: "left",
       sorter: createStringSorter("stock_name"),
       showSorterTooltip: false,
@@ -154,15 +160,6 @@ export default function Performance() {
       width: "8em",
       align: "center",
       sorter: createStringSorter("stock_type"),
-      showSorterTooltip: false,
-    },
-    {
-      title: "Stock",
-      dataIndex: "stock_name",
-      key: "stock_name",
-      width: "12em",
-      align: "left",
-      sorter: createStringSorter("stock_name"),
       showSorterTooltip: false,
     },
     {
@@ -191,7 +188,7 @@ export default function Performance() {
       align: "right",
       sorter: createNumberSorter("sum_bought"),
       showSorterTooltip: false,
-      render: (value) => (value ? Number(value).toFixed(2) + " €" : ""),
+      render: (value) => (value ? formatCurrency(value, 2) + " €" : ""),
     },
     {
       title: "Sold",
@@ -201,7 +198,7 @@ export default function Performance() {
       align: "right",
       sorter: createNumberSorter("sum_sold"),
       showSorterTooltip: false,
-      render: (value) => (value ? Number(value).toFixed(2) + " €" : ""),
+      render: (value) => (value ? formatCurrency(value, 2) + " €" : ""),
     },
 
     {
@@ -231,7 +228,7 @@ export default function Performance() {
       align: "right",
       sorter: createNumberSorter("current_unit_value"),
       showSorterTooltip: false,
-      render: (value) => (value ? Number(value).toFixed(3) + " €" : ""),
+      render: (value) => (value ? formatCurrency(value, 3) + " €" : ""),
     },
     {
       title: "Avg Unit Value",
@@ -241,7 +238,7 @@ export default function Performance() {
       align: "right",
       sorter: createNumberSorter("average_unit_value"),
       showSorterTooltip: false,
-      render: (value) => (value ? Number(value).toFixed(3) + " €" : ""),
+      render: (value) => (value ? formatCurrency(value, 3) + " €" : ""),
     },
     {
       title: "Quantity",
@@ -251,7 +248,7 @@ export default function Performance() {
       align: "right",
       sorter: createNumberSorter("remaining_quantity"),
       showSorterTooltip: false,
-      render: (value) => (value ? Number(value).toFixed(6) : ""),
+      render: (value) => (value ? formatCurrency(value, 6) : ""),
     },
     {
       title: "Interest % (Gross)",
@@ -261,7 +258,7 @@ export default function Performance() {
       align: "right",
       sorter: createNumberSorter("interest_percentage_gross"),
       showSorterTooltip: false,
-      render: (value) => (value ? Number(value).toFixed(2) + " %" : ""),
+      render: (value) => (value ? formatCurrency(value, 2) + " %" : ""),
     },
     {
       title: "Interest € (Gross)",
@@ -271,7 +268,7 @@ export default function Performance() {
       align: "right",
       sorter: createNumberSorter("interest_value_gross"),
       showSorterTooltip: false,
-      render: (value) => (value ? Number(value).toFixed(2) + " €" : ""),
+      render: (value) => (value ? formatCurrency(value, 2) + " €" : ""),
     },
     {
       title: "Current Value (Gross)",
@@ -281,7 +278,7 @@ export default function Performance() {
       align: "right",
       sorter: createNumberSorter("current_value_gross"),
       showSorterTooltip: false,
-      render: (value) => (value ? Number(value).toFixed(2) + " €" : ""),
+      render: (value) => (value ? formatCurrency(value, 2) + " €" : ""),
     },
     {
       title: "Fees",
@@ -291,7 +288,7 @@ export default function Performance() {
       align: "right",
       sorter: createNumberSorter("sum_fees"),
       showSorterTooltip: false,
-      render: (value) => (value ? Number(value).toFixed(2) + " €" : ""),
+      render: (value) => (value ? formatCurrency(value, 2) + " €" : ""),
     },
     {
       title: "Tax %",
@@ -301,7 +298,7 @@ export default function Performance() {
       align: "right",
       sorter: createNumberSorter("tax_percentage"),
       showSorterTooltip: false,
-      render: (value) => (value ? Number(value).toFixed(2) + " %" : ""),
+      render: (value) => (value ? formatCurrency(value, 2) + " %" : ""),
     },
     {
       title: "Tax €",
@@ -311,7 +308,7 @@ export default function Performance() {
       align: "right",
       sorter: createNumberSorter("tax_value"),
       showSorterTooltip: false,
-      render: (value) => (value ? Number(value).toFixed(2) + " €" : ""),
+      render: (value) => (value ? formatCurrency(value, 2) + " €" : ""),
     },
     {
       title: "Interest % (Net)",
@@ -321,7 +318,7 @@ export default function Performance() {
       align: "right",
       sorter: createNumberSorter("interest_percentage_neat"),
       showSorterTooltip: false,
-      render: (value) => (value ? Number(value).toFixed(2) + " %" : ""),
+      render: (value) => (value ? formatCurrency(value, 2) + " %" : ""),
     },
     {
       title: "Interest € (Net)",
@@ -331,7 +328,7 @@ export default function Performance() {
       align: "right",
       sorter: createNumberSorter("interest_value_neat"),
       showSorterTooltip: false,
-      render: (value) => (value ? Number(value).toFixed(2) + " €" : ""),
+      render: (value) => (value ? formatCurrency(value, 2) + " €" : ""),
     },
     {
       title: (
@@ -346,7 +343,7 @@ export default function Performance() {
       align: "right",
       sorter: createNumberSorter("current_value_neat"),
       showSorterTooltip: false,
-      render: (value) => (value ? Number(value).toFixed(2) + " €" : ""),
+      render: (value) => (value ? formatCurrency(value, 2) + " €" : ""),
     },
   ];
 
