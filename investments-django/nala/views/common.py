@@ -60,6 +60,13 @@ class PerformanceView(APIView):
                 )
             )["total"]
 
+            sum_fees = movements.aggregate(
+                total=Coalesce(
+                    Sum("fee"),
+                    Value(0, output_field=DecimalField()),
+                )
+            )["total"]
+
             # Get first date
             first_date = movements.filter(action="BUY").aggregate(first=Min("date"))[
                 "first"
@@ -119,13 +126,13 @@ class PerformanceView(APIView):
             )
 
             # Net calculations
-            interest_value_neat = interest_value_gross - tax_value
+            interest_value_neat = interest_value_gross - tax_value - sum_fees
             interest_percentage_neat = (
                 (interest_value_neat / net_investment * 100)
                 if net_investment > 0
                 else Decimal("0")
             )
-            current_value_neat = current_value_gross - tax_value
+            current_value_neat = current_value_gross - tax_value - sum_fees
 
             # Get platform name (if grouping by platform)
             platform_name = ""
@@ -142,6 +149,7 @@ class PerformanceView(APIView):
                     "platform_name": platform_name,
                     "sum_bought": float(sum_bought),
                     "sum_sold": float(sum_sold),
+                    "sum_fees": float(sum_fees),
                     "first_date": first_date,
                     "duration": duration,
                     "current_unit_value": float(current_unit_value),

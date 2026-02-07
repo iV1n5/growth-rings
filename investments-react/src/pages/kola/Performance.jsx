@@ -1,5 +1,7 @@
 import React, { useState, useMemo, useCallback, useEffect } from "react";
 import { EditableTable } from "../../components/tables";
+import ToolTipIcon from "../../components/layout/ToolTipIcon";
+
 import axiosService from "../../helpers/axios";
 import {
   createStringSorter,
@@ -49,7 +51,7 @@ export default function Performance() {
       align: "left",
       sorter: createStringSorter("stock_name"),
       showSorterTooltip: false,
-      fixed: true
+      fixed: true,
     },
     {
       title: "Type",
@@ -107,6 +109,7 @@ export default function Performance() {
       showSorterTooltip: false,
       render: (value) => (value ? Number(value).toFixed(2) + " €" : ""),
     },
+
     {
       title: "First Date",
       dataIndex: "first_date",
@@ -187,6 +190,16 @@ export default function Performance() {
       render: (value) => (value ? Number(value).toFixed(2) + " €" : ""),
     },
     {
+      title: "Fees",
+      dataIndex: "sum_fees",
+      key: "sum_fees",
+      width: "5em",
+      align: "right",
+      sorter: createNumberSorter("sum_fees"),
+      showSorterTooltip: false,
+      render: (value) => (value ? Number(value).toFixed(2) + " €" : ""),
+    },
+    {
       title: "Tax %",
       dataIndex: "tax_percentage",
       key: "tax_percentage",
@@ -227,7 +240,12 @@ export default function Performance() {
       render: (value) => (value ? Number(value).toFixed(2) + " €" : ""),
     },
     {
-      title: "Current Value (Net)",
+      title: (
+        <>
+          Current Value (Net)
+          <ToolTipIcon title="Current total value after taxes minus fees" />
+        </>
+      ),
       dataIndex: "current_value_neat",
       key: "current_value_neat",
       width: "14em",
