@@ -1,3 +1,4 @@
+import yfinance as yf
 from django.db import models
 from django.utils import timezone
 
@@ -28,11 +29,27 @@ class Stock(models.Model):
     tax_percentage = 0.26
 
     @property
+    def current_market_value(self):
+        """Fetch current market price from Yahoo Finance"""
+        if not self.ticker:
+            return None
+        stock = yf.Ticker(self.ticker)
+        price = stock.info.get("currentPrice") or stock.info.get("regularMarketPrice")
+        return price
+
+    @property
     def current_value(self):
         """Calculate current value based on latest movements"""
+
+        current_market_value = self.current_market_value
+
+        if current_market_value:
+            return current_market_value
+
         latest_movement = self.movement_set.order_by("-date").first()
         if latest_movement:
             return latest_movement.unit_value
+
         return None
 
 

@@ -16,5 +16,4 @@ python-dateutil==2.9.0.post0
 requests==2.32.3
 setuptools==70.2.0
 psycopg2-binary>=2.9.9
-#PyMuPDF==1.26.5
-#pdfrw==0.4
+yfinance==1.1.0

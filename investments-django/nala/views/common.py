@@ -104,7 +104,9 @@ class PerformanceView(APIView):
             )
 
             # Current value gross
-            current_value_gross = remaining_quantity * current_unit_value
+            current_value_gross = Decimal(remaining_quantity) * Decimal(
+                current_unit_value
+            )
 
             # Interest value gross
             net_investment = sum_bought - sum_sold
