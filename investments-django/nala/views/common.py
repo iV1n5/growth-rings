@@ -89,7 +89,7 @@ class PerformanceView(APIView):
                 continue
 
             # Current unit value (constant for now)
-            current_unit_value = Decimal("24.000")
+            current_unit_value = stock.current_value
 
             # Calculate average unit value
             average_unit_value = (

@@ -42,6 +42,16 @@ export default function Performance() {
 
   const columns = [
     {
+      title: "Stock",
+      dataIndex: "stock_name",
+      key: "stock_name",
+      width: "12em",
+      align: "left",
+      sorter: createStringSorter("stock_name"),
+      showSorterTooltip: false,
+      fixed: true
+    },
+    {
       title: "Type",
       dataIndex: "stock_type",
       key: "stock_type",

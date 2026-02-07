@@ -27,13 +27,13 @@ class Stock(models.Model):
     description = models.CharField(max_length=255, blank=True, null=True)
     tax_percentage = 0.26
 
-    # @property
-    # def current_value(self):
-    #     """Calculate current value based on latest movements"""
-    #     latest_movement = self.movement_set.order_by('-date').first()
-    #     if latest_movement:
-    #         return latest_movement.unit_value
-    #     return None
+    @property
+    def current_value(self):
+        """Calculate current value based on latest movements"""
+        latest_movement = self.movement_set.order_by("-date").first()
+        if latest_movement:
+            return latest_movement.unit_value
+        return None
 
 
 class SavingsAccount(models.Model):
