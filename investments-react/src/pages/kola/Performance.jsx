@@ -9,7 +9,9 @@ import {
   createDateSorter,
 } from "../../utils";
 import dayjs from "dayjs";
-import { Switch } from "antd";
+import { Switch, Typography } from "antd";
+
+const { Text } = Typography;
 
 const API_ENDPOINTS = {
   list: "nala/api/performance/",
@@ -105,13 +107,13 @@ export default function Performance() {
       sum_bought: formatCurrency(totals.sum_bought, 2) + " €",
       sum_sold: formatCurrency(totals.sum_sold, 2) + " €",
       sum_fees: formatCurrency(totals.sum_fees, 2) + " €",
-      interest_value_gross: formatCurrency(totals.interest_value_gross, 2) + " €",
+      interest_value_gross: <Text type={totals.interest_value_gross > 0 ? "success" : totals.interest_value_gross < 0 ? "danger" : undefined}>{formatCurrency(totals.interest_value_gross, 2)} €</Text>,
       current_value_gross: formatCurrency(totals.current_value_gross, 2) + " €",
       tax_value: formatCurrency(totals.tax_value, 2) + " €",
-      interest_value_neat: formatCurrency(totals.interest_value_neat, 2) + " €",
+      interest_value_neat: <Text type={totals.interest_value_neat > 0 ? "success" : totals.interest_value_neat < 0 ? "danger" : undefined}>{formatCurrency(totals.interest_value_neat, 2)} €</Text>,
       current_value_neat: formatCurrency(totals.current_value_neat, 2) + " €",
-      interest_percentage_gross: formatCurrency(totals.interest_percentage_gross, 2) + " %",
-      interest_percentage_neat: formatCurrency(totals.interest_percentage_neat, 2) + " %",
+      interest_percentage_gross: <Text type={totals.interest_percentage_gross > 0 ? "success" : totals.interest_percentage_gross < 0 ? "danger" : undefined}>{formatCurrency(totals.interest_percentage_gross, 2)} %</Text>,
+      interest_percentage_neat: <Text type={totals.interest_percentage_neat > 0 ? "success" : totals.interest_percentage_neat < 0 ? "danger" : undefined}>{formatCurrency(totals.interest_percentage_neat, 2)} %</Text>,
     };
   }, [data]);
 
@@ -249,7 +251,7 @@ export default function Performance() {
       align: "right",
       sorter: createNumberSorter("interest_percentage_gross"),
       showSorterTooltip: false,
-      render: (value) => (value ? formatCurrency(value, 2) + " %" : ""),
+      render: (value) => value ? <Text type={value > 0 ? "success" : value < 0 ? "danger" : undefined}>{formatCurrency(value, 2)} %</Text> : "",
     },
     {
       title: "Interest € (Gross)",
@@ -259,7 +261,7 @@ export default function Performance() {
       align: "right",
       sorter: createNumberSorter("interest_value_gross"),
       showSorterTooltip: false,
-      render: (value) => (value ? formatCurrency(value, 2) + " €" : ""),
+      render: (value) => value ? <Text type={value > 0 ? "success" : value < 0 ? "danger" : undefined}>{formatCurrency(value, 2)} €</Text> : "",
     },
     {
       title: "Current Value (Gross)",
@@ -309,7 +311,7 @@ export default function Performance() {
       align: "right",
       sorter: createNumberSorter("interest_percentage_neat"),
       showSorterTooltip: false,
-      render: (value) => (value ? formatCurrency(value, 2) + " %" : ""),
+      render: (value) => value ? <Text type={value > 0 ? "success" : value < 0 ? "danger" : undefined}>{formatCurrency(value, 2)} %</Text> : "",
     },
     {
       title: "Interest € (Net)",
@@ -319,7 +321,7 @@ export default function Performance() {
       align: "right",
       sorter: createNumberSorter("interest_value_neat"),
       showSorterTooltip: false,
-      render: (value) => (value ? formatCurrency(value, 2) + " €" : ""),
+      render: (value) => value ? <Text type={value > 0 ? "success" : value < 0 ? "danger" : undefined}>{formatCurrency(value, 2)} €</Text> : "",
     },
     {
       title: (

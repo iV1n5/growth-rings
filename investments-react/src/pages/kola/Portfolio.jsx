@@ -2,6 +2,9 @@ import React, { useState, useMemo, useCallback, useEffect } from "react";
 import { EditableTable } from "../../components/tables";
 import axiosService from "../../helpers/axios";
 import { createStringSorter, createNumberSorter } from "../../utils";
+import { Typography } from "antd";
+
+const { Text } = Typography;
 
 const API_ENDPOINTS = {
   list: "nala/api/portfolio/",
@@ -58,9 +61,8 @@ export default function Portfolio() {
 
     return {
       invested: formatCurrency(totals.invested, 2) + " €",
-      interest_percentage_net:
-        formatCurrency(totalInterestPercentage, 2) + " %",
-      interest_value_net: formatCurrency(totals.interest_value_net, 2) + " €",
+      interest_percentage_net: <Text type={totalInterestPercentage > 0 ? "success" : totalInterestPercentage < 0 ? "danger" : undefined}>{formatCurrency(totalInterestPercentage, 2)} %</Text>,
+      interest_value_net: <Text type={totals.interest_value_net > 0 ? "success" : totals.interest_value_net < 0 ? "danger" : undefined}>{formatCurrency(totals.interest_value_net, 2)} €</Text>,
       current_value: formatCurrency(totals.current_value, 2) + " €",
     };
   }, [data]);
@@ -124,7 +126,7 @@ export default function Portfolio() {
       align: "right",
       sorter: createNumberSorter("interest_percentage_net"),
       showSorterTooltip: false,
-      render: (value) => (value ? formatCurrency(value, 2) + " %" : ""),
+      render: (value) => value ? <Text type={value > 0 ? "success" : value < 0 ? "danger" : undefined}>{formatCurrency(value, 2)} %</Text> : "",
     },
     {
       title: "Interest (Net)",
@@ -134,7 +136,7 @@ export default function Portfolio() {
       align: "right",
       sorter: createNumberSorter("interest_value_net"),
       showSorterTooltip: false,
-      render: (value) => (value ? formatCurrency(value, 2) + " €" : ""),
+      render: (value) => value ? <Text type={value > 0 ? "success" : value < 0 ? "danger" : undefined}>{formatCurrency(value, 2)} €</Text> : "",
     },
     {
       title: "Current Value",

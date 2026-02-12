@@ -283,17 +283,19 @@ const EditableTable = ({
                           : value !== undefined &&
                               value !== null &&
                               value !== ""
-                            ? typeof value === "number"
-                              ? `${value.toFixed(2)}${
-                                  summaryRow.suffix
-                                    ? ` ${summaryRow.suffix}`
-                                    : ""
-                                }`
-                              : `${value}${
-                                  summaryRow.suffix
-                                    ? ` ${summaryRow.suffix}`
-                                    : ""
-                                }`
+                            ? React.isValidElement(value)
+                              ? value
+                              : typeof value === "number"
+                                ? `${value.toFixed(2)}${
+                                    summaryRow.suffix
+                                      ? ` ${summaryRow.suffix}`
+                                      : ""
+                                  }`
+                                : `${value}${
+                                    summaryRow.suffix
+                                      ? ` ${summaryRow.suffix}`
+                                      : ""
+                                  }`
                             : "";
 
                         summaryCells.push(
