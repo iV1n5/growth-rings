@@ -7,6 +7,7 @@ import {
   createDateSorter,
 } from "../../utils";
 import dayjs from "dayjs";
+import { Progress, Tooltip } from "antd";
 
 const API_ENDPOINTS = {
   list: "nala/api/savings-performance/",
@@ -51,51 +52,41 @@ export default function SavingsPerformance() {
 
     const totals = data.reduce(
       (acc, record) => ({
-        sum_deposits: acc.sum_deposits + (record.sum_deposits || 0),
-        sum_withdrawals: acc.sum_withdrawals + (record.sum_withdrawals || 0),
-        sum_fees: acc.sum_fees + (record.sum_fees || 0),
-        principal: acc.principal + (record.principal || 0),
+        amount: acc.amount + (record.amount || 0),
         interest_value_gross:
           acc.interest_value_gross + (record.interest_value_gross || 0),
+        total_value_gross:
+          acc.total_value_gross + (record.total_value_gross || 0),
         tax_value: acc.tax_value + (record.tax_value || 0),
         interest_value_net:
           acc.interest_value_net + (record.interest_value_net || 0),
-        total_value_gross:
-          acc.total_value_gross + (record.total_value_gross || 0),
         total_value_net:
           acc.total_value_net + (record.total_value_net || 0),
       }),
       {
-        sum_deposits: 0,
-        sum_withdrawals: 0,
-        sum_fees: 0,
-        principal: 0,
+        amount: 0,
         interest_value_gross: 0,
+        total_value_gross: 0,
         tax_value: 0,
         interest_value_net: 0,
-        total_value_gross: 0,
         total_value_net: 0,
       },
     );
 
-    // Calculate average interest percentages
-    const avgInterestPercentageGross = totals.principal > 0
-      ? (totals.interest_value_gross / totals.principal * 100)
+    const avgInterestPercentageGross = totals.amount > 0
+      ? (totals.interest_value_gross / totals.amount * 100)
       : 0;
 
-    const avgInterestPercentageNet = totals.principal > 0
-      ? (totals.interest_value_net / totals.principal * 100)
+    const avgInterestPercentageNet = totals.amount > 0
+      ? (totals.interest_value_net / totals.amount * 100)
       : 0;
 
     return {
-      sum_deposits: formatCurrency(totals.sum_deposits, 2) + " €",
-      sum_withdrawals: formatCurrency(totals.sum_withdrawals, 2) + " €",
-      sum_fees: formatCurrency(totals.sum_fees, 2) + " €",
-      principal: formatCurrency(totals.principal, 2) + " €",
+      amount: formatCurrency(totals.amount, 2) + " €",
       interest_value_gross: formatCurrency(totals.interest_value_gross, 2) + " €",
+      total_value_gross: formatCurrency(totals.total_value_gross, 2) + " €",
       tax_value: formatCurrency(totals.tax_value, 2) + " €",
       interest_value_net: formatCurrency(totals.interest_value_net, 2) + " €",
-      total_value_gross: formatCurrency(totals.total_value_gross, 2) + " €",
       total_value_net: formatCurrency(totals.total_value_net, 2) + " €",
       interest_percentage_gross: formatCurrency(avgInterestPercentageGross, 2) + " %",
       interest_percentage_net: formatCurrency(avgInterestPercentageNet, 2) + " %",
@@ -107,17 +98,14 @@ export default function SavingsPerformance() {
       {
         label: "Total",
         columns: [
-          "sum_deposits",
-          "sum_withdrawals",
-          "sum_fees",
-          "principal",
-          "interest_value_gross",
-          "tax_value",
-          "interest_value_net",
-          "total_value_gross",
-          "total_value_net",
+          "amount",
           "interest_percentage_gross",
+          "interest_value_gross",
+          "total_value_gross",
+          "tax_value",
           "interest_percentage_net",
+          "interest_value_net",
+          "total_value_net",
         ],
         data: summaryData,
         style: {
@@ -171,59 +159,38 @@ export default function SavingsPerformance() {
       render: (value) => (value ? dayjs(value).format("DD.MM.YYYY") : ""),
     },
     {
-      title: "Duration",
-      dataIndex: "duration_display",
-      key: "duration_display",
-      width: "10em",
+      title: "Progress",
+      dataIndex: "progress_percentage",
+      key: "progress_percentage",
+      width: "12em",
       align: "center",
-      sorter: createNumberSorter("duration_months"),
+      sorter: createNumberSorter("progress_percentage"),
       showSorterTooltip: false,
+      render: (value, record) => (
+        <Tooltip title={record.duration_display}>
+          <Progress
+            percent={value || 0}
+            size="small"
+            format={(pct) => `${pct.toFixed(0)}%`}
+          />
+        </Tooltip>
+      ),
     },
     {
-      title: "Deposits",
-      dataIndex: "sum_deposits",
-      key: "sum_deposits",
+      title: "Amount",
+      dataIndex: "amount",
+      key: "amount",
       width: "10em",
       align: "right",
-      sorter: createNumberSorter("sum_deposits"),
+      sorter: createNumberSorter("amount"),
       showSorterTooltip: false,
       render: (value) => (value ? formatCurrency(value, 2) + " €" : ""),
     },
     {
-      title: "Withdrawals",
-      dataIndex: "sum_withdrawals",
-      key: "sum_withdrawals",
-      width: "10em",
-      align: "right",
-      sorter: createNumberSorter("sum_withdrawals"),
-      showSorterTooltip: false,
-      render: (value) => (value ? formatCurrency(value, 2) + " €" : ""),
-    },
-    {
-      title: "Fees",
-      dataIndex: "sum_fees",
-      key: "sum_fees",
-      width: "8em",
-      align: "right",
-      sorter: createNumberSorter("sum_fees"),
-      showSorterTooltip: false,
-      render: (value) => (value ? formatCurrency(value, 2) + " €" : ""),
-    },
-    {
-      title: "Principal",
-      dataIndex: "principal",
-      key: "principal",
-      width: "10em",
-      align: "right",
-      sorter: createNumberSorter("principal"),
-      showSorterTooltip: false,
-      render: (value) => (value ? formatCurrency(value, 2) + " €" : ""),
-    },
-    {
-      title: "Yearly Interest %",
+      title: "Yearly %",
       dataIndex: "yearly_interest_percentage",
       key: "yearly_interest_percentage",
-      width: "10em",
+      width: "8em",
       align: "right",
       sorter: createNumberSorter("yearly_interest_percentage"),
       showSorterTooltip: false,
@@ -250,10 +217,20 @@ export default function SavingsPerformance() {
       render: (value) => (value ? formatCurrency(value, 2) + " €" : ""),
     },
     {
+      title: "Total (Gross)",
+      dataIndex: "total_value_gross",
+      key: "total_value_gross",
+      width: "12em",
+      align: "right",
+      sorter: createNumberSorter("total_value_gross"),
+      showSorterTooltip: false,
+      render: (value) => (value ? formatCurrency(value, 2) + " €" : ""),
+    },
+    {
       title: "Tax %",
       dataIndex: "tax_percentage",
       key: "tax_percentage",
-      width: "8em",
+      width: "7em",
       align: "right",
       sorter: createNumberSorter("tax_percentage"),
       showSorterTooltip: false,
@@ -290,20 +267,10 @@ export default function SavingsPerformance() {
       render: (value) => (value ? formatCurrency(value, 2) + " €" : ""),
     },
     {
-      title: "Total Value (Gross)",
-      dataIndex: "total_value_gross",
-      key: "total_value_gross",
-      width: "14em",
-      align: "right",
-      sorter: createNumberSorter("total_value_gross"),
-      showSorterTooltip: false,
-      render: (value) => (value ? formatCurrency(value, 2) + " €" : ""),
-    },
-    {
-      title: "Total Value (Net)",
+      title: "Total (Net)",
       dataIndex: "total_value_net",
       key: "total_value_net",
-      width: "14em",
+      width: "12em",
       align: "right",
       sorter: createNumberSorter("total_value_net"),
       showSorterTooltip: false,

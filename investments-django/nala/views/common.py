@@ -173,77 +173,47 @@ class PerformanceView(APIView):
 
 class SavingsPerformanceView(APIView):
     def get(self, request):
-        # Get all savings accounts that have movements
-        savings_with_movements = Movement.objects.filter(
-            savings_account__isnull=False
-        ).values("savings_account").distinct()
+        savings_accounts = SavingsAccount.objects.select_related("trading_platform").all()
+        today = timezone.now().date()
 
         performance_data = []
 
-        for item in savings_with_movements:
-            savings_account_id = item["savings_account"]
-
-            # Get savings account instance
-            try:
-                savings_account = SavingsAccount.objects.get(id=savings_account_id)
-            except SavingsAccount.DoesNotExist:
+        for sa in savings_accounts:
+            amount = sa.amount
+            if not amount or amount <= 0:
                 continue
 
-            # Filter movements for this savings account
-            movements = Movement.objects.filter(savings_account_id=savings_account_id)
+            # Dates
+            start_date = sa.start_date
+            end_date = start_date + relativedelta(months=sa.duration_months)
 
-            # Calculate sum_deposits (sum of quantity * unit_value where action=BUY)
-            deposit_movements = movements.filter(action="BUY")
-            sum_deposits = deposit_movements.aggregate(
-                total=Coalesce(
-                    Sum(F("quantity") * F("unit_value")),
-                    Value(0, output_field=DecimalField()),
-                )
-            )["total"]
+            # Skip matured investments
+            if end_date < today:
+                continue
 
-            # Calculate sum_withdrawals (sum of quantity * unit_value where action=SELL)
-            withdrawal_movements = movements.filter(action="SELL")
-            sum_withdrawals = withdrawal_movements.aggregate(
-                total=Coalesce(
-                    Sum(F("quantity") * F("unit_value")),
-                    Value(0, output_field=DecimalField()),
-                )
-            )["total"]
-
-            sum_fees = movements.aggregate(
-                total=Coalesce(
-                    Sum("fee"),
-                    Value(0, output_field=DecimalField()),
-                )
-            )["total"]
-
-            # Calculate principal (deposits - withdrawals)
-            principal = sum_deposits - sum_withdrawals
-
-            # Get dates
-            start_date = savings_account.start_date
-            end_date = start_date + relativedelta(months=savings_account.duration_months)
-            today = timezone.now().date()
             actual_date = min(today, end_date)
 
-            # Calculate duration
+            # Duration elapsed
             delta = relativedelta(actual_date, start_date)
             duration_display = f"{delta.years}y {delta.months}m {delta.days}d"
 
-            # Calculate time in years for interest calculation
+            # Time in years for interest calculation
             time_in_years = Decimal(str((actual_date - start_date).days / 365.25))
 
             # Simple interest: I = P × r × t
-            yearly_rate = savings_account.yearly_interest_percentage
-            interest_value_gross = principal * yearly_rate * time_in_years
+            yearly_rate = sa.yearly_interest_percentage
+            interest_value_gross = amount * yearly_rate * time_in_years
 
-            # Interest percentage relative to principal
+            # Interest percentage relative to amount
             interest_percentage_gross = (
-                (interest_value_gross / principal * 100) if principal > 0 else Decimal("0")
+                (interest_value_gross / amount * 100) if amount > 0 else Decimal("0")
             )
 
-            # Tax calculations (26% tax)
-            tax_percentage = Decimal("0.26")
+            # Total gross
+            total_value_gross = amount + interest_value_gross
+
+            # Tax
+            tax_percentage = Decimal(str(sa.tax_percentage))
             tax_value = (
                 interest_value_gross * tax_percentage
                 if interest_value_gross > 0
@@ -251,40 +221,37 @@ class SavingsPerformanceView(APIView):
             )
 
             # Net calculations
-            interest_value_net = interest_value_gross - tax_value - sum_fees
+            interest_value_net = interest_value_gross - tax_value
             interest_percentage_net = (
-                (interest_value_net / principal * 100) if principal > 0 else Decimal("0")
+                (interest_value_net / amount * 100) if amount > 0 else Decimal("0")
             )
+            total_value_net = amount + interest_value_net
 
-            # Total values
-            total_value_gross = principal + interest_value_gross
-            total_value_net = principal + interest_value_net
-
-            # Get platform name
-            platform_name = (
-                movements.first().trading_platform.name if movements.first() else ""
-            )
+            platform_name = sa.trading_platform.name if sa.trading_platform else ""
 
             performance_data.append(
                 {
-                    "savings_account_name": savings_account.name,
+                    "savings_account_name": sa.name,
                     "platform_name": platform_name,
                     "start_date": start_date,
                     "end_date": end_date,
-                    "duration_months": savings_account.duration_months,
+                    "duration_months": sa.duration_months,
                     "duration_display": duration_display,
-                    "sum_deposits": float(sum_deposits),
-                    "sum_withdrawals": float(sum_withdrawals),
-                    "sum_fees": float(sum_fees),
-                    "principal": float(principal),
+                    "progress_percentage": round(
+                        (actual_date - start_date).days
+                        / max((end_date - start_date).days, 1)
+                        * 100,
+                        1,
+                    ),
+                    "amount": float(amount),
                     "yearly_interest_percentage": float(yearly_rate * 100),
                     "interest_percentage_gross": float(interest_percentage_gross),
                     "interest_value_gross": float(interest_value_gross),
+                    "total_value_gross": float(total_value_gross),
                     "tax_percentage": float(tax_percentage * 100),
                     "tax_value": float(tax_value),
                     "interest_percentage_net": float(interest_percentage_net),
                     "interest_value_net": float(interest_value_net),
-                    "total_value_gross": float(total_value_gross),
                     "total_value_net": float(total_value_net),
                 }
             )
