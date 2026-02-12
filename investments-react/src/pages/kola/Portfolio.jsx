@@ -2,7 +2,7 @@ import React, { useState, useMemo, useCallback, useEffect } from "react";
 import { EditableTable } from "../../components/tables";
 import axiosService from "../../helpers/axios";
 import { createStringSorter, createNumberSorter } from "../../utils";
-import { Typography, Tooltip } from "antd";
+import { Tag, Typography, Tooltip } from "antd";
 
 const { Text } = Typography;
 
@@ -130,10 +130,16 @@ export default function Portfolio() {
       title: "Type",
       dataIndex: "type",
       key: "type",
-      width: "6em",
+      width: "8em",
       align: "center",
       sorter: createStringSorter("type"),
       showSorterTooltip: false,
+      render: (value) => {
+        if (!value) return "";
+        const group = TYPE_GROUPS[value] || value;
+        const color = GROUP_COLORS[group] || "#8c8c8c";
+        return <Tag color={color}>{value}</Tag>;
+      },
     },
     {
       title: "Name",
@@ -204,7 +210,7 @@ export default function Portfolio() {
     <div>
       <h1>Portfolio</h1>
       {distribution.length > 0 && (
-        <div style={{ marginBottom: 24 }}>
+        <div style={{ marginBottom: 24, width: "70em" }}>
           <div style={{ display: "flex", borderRadius: 6, overflow: "hidden", height: 24 }}>
             {distribution.map((item) => (
               <Tooltip
