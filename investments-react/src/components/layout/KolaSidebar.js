@@ -61,6 +61,12 @@ const items = [
         permission: "",
         label: <Link to="savings">All Accounts</Link>,
       },
+      {
+        key: "savings-performance",
+        icon: <TrendingUpIcon />,
+        permission: "",
+        label: <Link to="savingsperformance">Performance</Link>,
+      },
     ],
   },
   // {
@@ -183,7 +189,7 @@ const KolaSidebar = () => {
             src={"/investments-logo.png"}
             alt="Logo"
             style={{
-              height: "250px",
+              height: "164px",
               display: "block",
               marginLeft: "auto",
               marginRight: "auto",

@@ -39,7 +39,7 @@ export const useEditableTable = ({
     
     const processColumns = (columns) => {
       columns.forEach(column => {
-        if (column.inputType === 'date') {
+        if (column.inputType === 'date' || column.inputType === 'datepicker') {
           dateFields.push(column.dataIndex);
         }
         if (column.children) {

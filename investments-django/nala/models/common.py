@@ -118,6 +118,12 @@ class SavingsAccount(models.Model):
     trading_platform = models.ForeignKey(
         "TradingPlatform", on_delete=models.CASCADE, blank=True, null=True
     )
+    amount = models.DecimalField(
+        max_digits=15, decimal_places=2, default=0.0
+    )
+    yearly_interest_percentage = models.DecimalField(
+        max_digits=5, decimal_places=4, default=0.0
+    )
 
 
 class Movement(models.Model):

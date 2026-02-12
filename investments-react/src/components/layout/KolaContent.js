@@ -121,7 +121,23 @@ export default function KolaContent() {
               </ProtectedRoute>
             }
           />
-         
+            <Route
+            path="/SAVINGSPERFORMANCE/"
+            element={
+              <ProtectedRoute>
+                <KolaPages.SAVINGSPERFORMANCE />
+              </ProtectedRoute>
+            }
+          />
+            <Route
+            path="/SAVINGS/"
+            element={
+              <ProtectedRoute>
+                <KolaPages.SAVINGS />
+              </ProtectedRoute>
+            }
+          />
+
 
 
         </Routes>

@@ -1,5 +1,6 @@
 import React, { forwardRef } from "react";
-import { Input, Select, Checkbox } from "antd";
+import { Input, Select, Checkbox, DatePicker } from "antd";
+import dayjs from "dayjs";
 
 const FormInput = forwardRef(
   (
@@ -261,6 +262,20 @@ const FormInput = forwardRef(
             onKeyDown={onKeyDown}
             onFocus={handleFocus}
             onChange={handleInputChange}
+          />
+        );
+
+      case "datepicker":
+        return (
+          <DatePicker
+            {...commonProps}
+            format="DD.MM.YYYY"
+            value={props.value ? dayjs(props.value, ["DD.MM.YYYY", "YYYY-MM-DD"]) : null}
+            onChange={(date, dateString) => {
+              if (props.onChange) {
+                props.onChange(dateString);
+              }
+            }}
           />
         );
 

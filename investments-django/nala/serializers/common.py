@@ -25,6 +25,10 @@ class StockSerializer(serializers.ModelSerializer):
 
 
 class SavingsAccountSerializer(serializers.ModelSerializer):
+    trading_platform_name = serializers.CharField(
+        source="trading_platform.name", read_only=True
+    )
+
     class Meta:
         model = SavingsAccount
         fields = "__all__"
