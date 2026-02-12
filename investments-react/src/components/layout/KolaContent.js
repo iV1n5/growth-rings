@@ -137,8 +137,14 @@ export default function KolaContent() {
               </ProtectedRoute>
             }
           />
-
-
+            <Route
+            path="/PORTFOLIO/"
+            element={
+              <ProtectedRoute>
+                <KolaPages.PORTFOLIO />
+              </ProtectedRoute>
+            }
+          />
 
         </Routes>
       </Content>

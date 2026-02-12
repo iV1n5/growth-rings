@@ -18,6 +18,12 @@ const { Sider } = Layout;
 
 const items = [
   {
+    key: "portfolio",
+    icon: <DashboardIcon />,
+    permission: "",
+    label: <Link to="portfolio">Portfolio</Link>,
+  },
+  {
     key: "stocks-platforms",
     icon: <AccountBalanceIcon />,
     permission: "",

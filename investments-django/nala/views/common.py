@@ -255,3 +255,129 @@ class SavingsPerformanceView(APIView):
             )
 
         return Response(performance_data, status=status.HTTP_200_OK)
+
+
+class PortfolioView(APIView):
+    def get(self, request):
+        portfolio_data = []
+        today = timezone.now().date()
+
+        # --- Stocks (aggregated across platforms) ---
+        stocks_with_movements = Movement.objects.values("stock").distinct()
+
+        for item in stocks_with_movements:
+            stock_id = item["stock"]
+            try:
+                stock = Stock.objects.get(id=stock_id)
+            except Stock.DoesNotExist:
+                continue
+
+            movements = Movement.objects.filter(stock_id=stock_id)
+
+            buy_movements = movements.filter(action="BUY")
+            sell_movements = movements.filter(action="SELL")
+
+            sum_bought = buy_movements.aggregate(
+                total=Coalesce(
+                    Sum(F("quantity") * F("unit_value")),
+                    Value(0, output_field=DecimalField()),
+                )
+            )["total"]
+
+            sum_sold = sell_movements.aggregate(
+                total=Coalesce(
+                    Sum(F("quantity") * F("unit_value")),
+                    Value(0, output_field=DecimalField()),
+                )
+            )["total"]
+
+            sum_fees = movements.aggregate(
+                total=Coalesce(Sum("fee"), Value(0, output_field=DecimalField()))
+            )["total"]
+
+            quantity_bought = buy_movements.aggregate(
+                total=Coalesce(Sum("quantity"), Value(0, output_field=DecimalField()))
+            )["total"]
+            quantity_sold = sell_movements.aggregate(
+                total=Coalesce(Sum("quantity"), Value(0, output_field=DecimalField()))
+            )["total"]
+
+            remaining_quantity = quantity_bought - quantity_sold
+            if remaining_quantity <= 0:
+                continue
+
+            current_unit_value = stock.current_value
+            if not current_unit_value:
+                continue
+
+            net_investment = sum_bought - sum_sold
+            current_value_gross = remaining_quantity * current_unit_value
+            interest_value_gross = current_value_gross - net_investment
+
+            tax_percentage = Decimal(str(stock.tax_percentage))
+            tax_value = (
+                interest_value_gross * tax_percentage
+                if interest_value_gross > 0
+                else Decimal("0")
+            )
+
+            interest_value_net = interest_value_gross - tax_value - sum_fees
+            interest_percentage_net = (
+                (interest_value_net / net_investment * 100)
+                if net_investment > 0
+                else Decimal("0")
+            )
+            current_value_net = current_value_gross - tax_value - sum_fees
+
+            portfolio_data.append(
+                {
+                    "type": stock.stock_type,
+                    "name": stock.name or stock.ticker,
+                    "invested": float(net_investment),
+                    "interest_percentage_net": float(interest_percentage_net),
+                    "interest_value_net": float(interest_value_net),
+                    "current_value": float(current_value_net),
+                }
+            )
+
+        # --- Savings accounts (active only) ---
+        savings_accounts = SavingsAccount.objects.select_related("trading_platform").all()
+
+        for sa in savings_accounts:
+            amount = sa.amount
+            if not amount or amount <= 0:
+                continue
+
+            end_date = sa.start_date + relativedelta(months=sa.duration_months)
+            if end_date < today:
+                continue
+
+            yearly_rate = sa.yearly_interest_percentage
+            duration_years = Decimal(str(sa.duration_months)) / Decimal("12")
+            interest_value_gross = amount * yearly_rate * duration_years
+
+            tax_percentage = Decimal(str(sa.tax_percentage))
+            tax_value = (
+                interest_value_gross * tax_percentage
+                if interest_value_gross > 0
+                else Decimal("0")
+            )
+
+            interest_value_net = interest_value_gross - tax_value
+            interest_percentage_net = (
+                (interest_value_net / amount * 100) if amount > 0 else Decimal("0")
+            )
+            total_value_net = amount + interest_value_net
+
+            portfolio_data.append(
+                {
+                    "type": "SAVINGS",
+                    "name": sa.name,
+                    "invested": float(amount),
+                    "interest_percentage_net": float(interest_percentage_net),
+                    "interest_value_net": float(interest_value_net),
+                    "current_value": float(total_value_net),
+                }
+            )
+
+        return Response(portfolio_data, status=status.HTTP_200_OK)

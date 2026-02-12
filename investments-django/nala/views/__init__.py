@@ -1,1 +1,1 @@
-from .common import PerformanceView, SavingsPerformanceView
+from .common import PerformanceView, SavingsPerformanceView, PortfolioView
