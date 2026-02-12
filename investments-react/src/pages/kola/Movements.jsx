@@ -47,18 +47,6 @@ export default function Movements() {
 
   const columns = [
     {
-      title: "#",
-      dataIndex: "index",
-      key: "index",
-      inputType: "input",
-      required: false,
-      disabled: true,
-      readOnly: true,
-      width: "4em",
-      align: "center",
-      render: (value, record, index) => index + 1,
-    },
-    {
       title: "Date",
       dataIndex: "date",
       key: "date",

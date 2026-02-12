@@ -163,15 +163,6 @@ export default function Performance() {
       showSorterTooltip: false,
     },
     {
-      title: "Ticker",
-      dataIndex: "stock_ticker",
-      key: "stock_ticker",
-      width: "5em",
-      align: "left",
-      sorter: createStringSorter("stock_ticker"),
-      showSorterTooltip: false,
-    },
-    {
       title: "Platform",
       dataIndex: "platform_name",
       key: "platform_name",

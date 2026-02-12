@@ -197,12 +197,10 @@ class SavingsPerformanceView(APIView):
             delta = relativedelta(actual_date, start_date)
             duration_display = f"{delta.years}y {delta.months}m {delta.days}d"
 
-            # Time in years for interest calculation
-            time_in_years = Decimal(str((actual_date - start_date).days / 365.25))
-
-            # Simple interest: I = P × r × t
+            # Interest over full term: I = P × r × t
             yearly_rate = sa.yearly_interest_percentage
-            interest_value_gross = amount * yearly_rate * time_in_years
+            duration_years = Decimal(str(sa.duration_months)) / Decimal("12")
+            interest_value_gross = amount * yearly_rate * duration_years
 
             # Interest percentage relative to amount
             interest_percentage_gross = (

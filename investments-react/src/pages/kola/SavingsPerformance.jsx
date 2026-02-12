@@ -159,6 +159,23 @@ export default function SavingsPerformance() {
       render: (value) => (value ? dayjs(value).format("DD.MM.YYYY") : ""),
     },
     {
+      title: "Duration",
+      dataIndex: "duration_months",
+      key: "duration_months",
+      width: "8em",
+      align: "center",
+      sorter: createNumberSorter("duration_months"),
+      showSorterTooltip: false,
+      render: (value) => {
+        if (!value) return "";
+        const years = Math.floor(value / 12);
+        const months = value % 12;
+        if (years > 0 && months > 0) return `${years}y ${months}m`;
+        if (years > 0) return `${years}y`;
+        return `${months}m`;
+      },
+    },
+    {
       title: "Progress",
       dataIndex: "progress_percentage",
       key: "progress_percentage",
