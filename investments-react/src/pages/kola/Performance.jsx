@@ -9,9 +9,14 @@ import {
   createDateSorter,
 } from "../../utils";
 import dayjs from "dayjs";
-import { Switch, Typography } from "antd";
+import { Switch, Tooltip, Typography } from "antd";
 
 const { Text } = Typography;
+
+const STOCK_COLORS = [
+  "#52c41a", "#1677ff", "#faad14", "#722ed1", "#eb2f96",
+  "#13c2c2", "#fa541c", "#2f54eb", "#a0d911", "#fa8c16",
+];
 
 const API_ENDPOINTS = {
   list: "nala/api/performance/",
@@ -52,6 +57,30 @@ export default function Performance() {
   useEffect(() => {
     fetchData();
   }, [fetchData, byPlatform]);
+
+  const totalCurrentValueNeat = useMemo(
+    () => data.reduce((acc, record) => acc + (record.current_value_neat || 0), 0),
+    [data],
+  );
+
+  const distribution = useMemo(() => {
+    if (!totalCurrentValueNeat || data.length === 0) return [];
+    const byStock = {};
+    data.forEach((record) => {
+      if (record.stock_type === "ETC") return;
+      const name = record.stock_name || "Other";
+      byStock[name] = (byStock[name] || 0) + (record.current_value_neat || 0);
+    });
+    const filteredTotal = Object.values(byStock).reduce((a, b) => a + b, 0);
+    return Object.entries(byStock)
+      .map(([name, value], index) => ({
+        name,
+        value,
+        percentage: (value / filteredTotal) * 100,
+        color: STOCK_COLORS[index % STOCK_COLORS.length],
+      }))
+      .sort((a, b) => b.value - a.value);
+  }, [data, totalCurrentValueNeat]);
 
   // Calculate summary data
   const summaryData = useMemo(() => {
@@ -114,6 +143,7 @@ export default function Performance() {
       current_value_neat: formatCurrency(totals.current_value_neat, 2) + " €",
       interest_percentage_gross: <Text type={totals.interest_percentage_gross > 0 ? "success" : totals.interest_percentage_gross < 0 ? "danger" : undefined}>{formatCurrency(totals.interest_percentage_gross, 2)} %</Text>,
       interest_percentage_neat: <Text type={totals.interest_percentage_neat > 0 ? "success" : totals.interest_percentage_neat < 0 ? "danger" : undefined}>{formatCurrency(totals.interest_percentage_neat, 2)} %</Text>,
+      allocation: "100,00 %",
     };
   }, [data]);
 
@@ -132,6 +162,7 @@ export default function Performance() {
           "current_value_neat",
           "interest_percentage_gross",
           "interest_percentage_neat",
+          "allocation",
         ],
         data: summaryData,
         style: {
@@ -338,6 +369,19 @@ export default function Performance() {
       showSorterTooltip: false,
       render: (value) => (value ? formatCurrency(value, 2) + " €" : ""),
     },
+    {
+      title: "Allocation",
+      dataIndex: "allocation",
+      key: "allocation",
+      width: "8em",
+      align: "right",
+      sorter: createNumberSorter("current_value_neat"),
+      showSorterTooltip: false,
+      render: (_, record) => {
+        if (!record.current_value_neat || !totalCurrentValueNeat) return "";
+        return formatCurrency((record.current_value_neat / totalCurrentValueNeat) * 100, 2) + " %";
+      },
+    },
   ];
 
   const customSave = useCallback((record) => {
@@ -374,6 +418,35 @@ export default function Performance() {
         />{" "}
         group by Trading Platform
       </div>
+      {distribution.length > 0 && (
+        <div style={{ marginBottom: 24, width: "70em" }}>
+          <div style={{ display: "flex", borderRadius: 6, overflow: "hidden", height: 24 }}>
+            {distribution.map((item) => (
+              <Tooltip
+                key={item.name}
+                title={`${item.name}: ${formatCurrency(item.value, 2)} € (${formatCurrency(item.percentage, 1)}%)`}
+              >
+                <div
+                  style={{
+                    width: `${item.percentage}%`,
+                    backgroundColor: item.color,
+                    height: "100%",
+                    transition: "width 0.3s",
+                  }}
+                />
+              </Tooltip>
+            ))}
+          </div>
+          <div style={{ display: "flex", gap: 16, marginTop: 8, flexWrap: "wrap" }}>
+            {distribution.map((item) => (
+              <div key={item.name} style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <div style={{ width: 12, height: 12, borderRadius: 2, backgroundColor: item.color }} />
+                <span>{item.name} {formatCurrency(item.percentage, 1)}%</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       <EditableTable
         columns={columns}
         apiEndpoints={{
