@@ -9,7 +9,7 @@ import {
   createDateSorter,
 } from "../../utils";
 import dayjs from "dayjs";
-import { Checkbox } from "antd";
+import { Switch } from "antd";
 
 const API_ENDPOINTS = {
   list: "nala/api/performance/",
@@ -366,12 +366,11 @@ export default function Performance() {
     <div>
       <h1>Performance</h1>
       <div style={{ marginBottom: 16 }}>
-        <Checkbox
+        <Switch
           checked={byPlatform}
-          onChange={(e) => setByPlatform(e.target.checked)}
-        >
-          by platform
-        </Checkbox>
+          onChange={(checked) => setByPlatform(checked)}
+        />{" "}
+        group by Trading Platform
       </div>
       <EditableTable
         columns={columns}
