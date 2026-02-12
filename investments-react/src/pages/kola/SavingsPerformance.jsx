@@ -313,7 +313,7 @@ export default function SavingsPerformance() {
           canDelete: false,
         }}
         pagination={false}
-        showSearchBar={true}
+        showSearchBar={false}
         summaryRows={summaryRows}
         summaryLabelColumnIndex={0}
       />

@@ -160,7 +160,7 @@ export default function SavingsAccounts() {
           canDelete: true,
         }}
         pagination={false}
-        showSearchBar={true}
+        showSearchBar={false}
       />
       </div>
     </div>

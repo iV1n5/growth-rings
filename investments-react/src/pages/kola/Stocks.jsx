@@ -115,7 +115,7 @@ export default function Stocks() {
           canDelete: true,
         }}
         pagination={false}
-        showSearchBar={true}
+        showSearchBar={false}
       />
       </div>
     </div>

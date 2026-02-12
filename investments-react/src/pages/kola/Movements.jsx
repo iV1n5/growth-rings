@@ -221,7 +221,7 @@ export default function Movements() {
           canDelete: true,
         }}
         pagination={false}
-        showSearchBar={true}
+        showSearchBar={false}
       />
     </div>
   );

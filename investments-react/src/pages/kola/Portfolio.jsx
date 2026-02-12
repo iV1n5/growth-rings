@@ -2,7 +2,7 @@ import React, { useState, useMemo, useCallback, useEffect } from "react";
 import { EditableTable } from "../../components/tables";
 import axiosService from "../../helpers/axios";
 import { createStringSorter, createNumberSorter } from "../../utils";
-import { Typography } from "antd";
+import { Typography, Tooltip } from "antd";
 
 const { Text } = Typography;
 
@@ -11,6 +11,19 @@ const API_ENDPOINTS = {
   create: "nala/api/portfolio/",
   update: "nala/api/portfolio/",
   delete: "nala/api/portfolio/",
+};
+
+const TYPE_GROUPS = {
+  STOCK: "Stocks & ETF",
+  ETF: "Stocks & ETF",
+  ETC: "ETC",
+  SAVINGS: "Savings",
+};
+
+const GROUP_COLORS = {
+  "Stocks & ETF": "#52c41a",
+  ETC: "#faad14",
+  Savings: "#722ed1",
 };
 
 const formatCurrency = (value, decimals = 2) => {
@@ -41,6 +54,28 @@ export default function Portfolio() {
     fetchData();
   }, [fetchData]);
 
+  const totalCurrentValue = useMemo(
+    () => data.reduce((acc, record) => acc + (record.current_value || 0), 0),
+    [data],
+  );
+
+  const distribution = useMemo(() => {
+    if (!totalCurrentValue || data.length === 0) return [];
+    const byGroup = {};
+    data.forEach((record) => {
+      const group = TYPE_GROUPS[record.type] || record.type || "Other";
+      byGroup[group] = (byGroup[group] || 0) + (record.current_value || 0);
+    });
+    return Object.entries(byGroup)
+      .map(([group, value]) => ({
+        type: group,
+        value,
+        percentage: (value / totalCurrentValue) * 100,
+        color: GROUP_COLORS[group] || "#8c8c8c",
+      }))
+      .sort((a, b) => b.value - a.value);
+  }, [data, totalCurrentValue]);
+
   const summaryData = useMemo(() => {
     if (data.length === 0) return {};
 
@@ -64,6 +99,7 @@ export default function Portfolio() {
       interest_percentage_net: <Text type={totalInterestPercentage > 0 ? "success" : totalInterestPercentage < 0 ? "danger" : undefined}>{formatCurrency(totalInterestPercentage, 2)} %</Text>,
       interest_value_net: <Text type={totals.interest_value_net > 0 ? "success" : totals.interest_value_net < 0 ? "danger" : undefined}>{formatCurrency(totals.interest_value_net, 2)} €</Text>,
       current_value: formatCurrency(totals.current_value, 2) + " €",
+      allocation: "100,00 %",
     };
   }, [data]);
 
@@ -76,6 +112,7 @@ export default function Portfolio() {
           "interest_percentage_net",
           "interest_value_net",
           "current_value",
+          "allocation",
         ],
         data: summaryData,
         style: {
@@ -148,11 +185,53 @@ export default function Portfolio() {
       showSorterTooltip: false,
       render: (value) => (value ? formatCurrency(value, 2) + " €" : ""),
     },
+    {
+      title: "Allocation",
+      dataIndex: "allocation",
+      key: "allocation",
+      width: "8em",
+      align: "right",
+      sorter: createNumberSorter("current_value"),
+      showSorterTooltip: false,
+      render: (_, record) => {
+        if (!record.current_value || !totalCurrentValue) return "";
+        return formatCurrency((record.current_value / totalCurrentValue) * 100, 2) + " %";
+      },
+    },
   ];
 
   return (
     <div>
       <h1>Portfolio</h1>
+      {distribution.length > 0 && (
+        <div style={{ marginBottom: 24 }}>
+          <div style={{ display: "flex", borderRadius: 6, overflow: "hidden", height: 24 }}>
+            {distribution.map((item) => (
+              <Tooltip
+                key={item.type}
+                title={`${item.type}: ${formatCurrency(item.value, 2)} € (${formatCurrency(item.percentage, 1)}%)`}
+              >
+                <div
+                  style={{
+                    width: `${item.percentage}%`,
+                    backgroundColor: item.color,
+                    height: "100%",
+                    transition: "width 0.3s",
+                  }}
+                />
+              </Tooltip>
+            ))}
+          </div>
+          <div style={{ display: "flex", gap: 16, marginTop: 8, flexWrap: "wrap" }}>
+            {distribution.map((item) => (
+              <div key={item.type} style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <div style={{ width: 12, height: 12, borderRadius: 2, backgroundColor: item.color }} />
+                <span>{item.type} {formatCurrency(item.percentage, 1)}%</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       <div style={{ display: "inline-block" }}>
       <EditableTable
         columns={columns}
@@ -166,7 +245,7 @@ export default function Portfolio() {
           canDelete: false,
         }}
         pagination={false}
-        showSearchBar={true}
+        showSearchBar={false}
         summaryRows={summaryRows}
         summaryLabelColumnIndex={0}
       />

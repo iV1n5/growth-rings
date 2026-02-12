@@ -117,7 +117,7 @@ export default function TradingPlatforms() {
           canDelete: true,
         }}
         pagination={false}
-        showSearchBar={true}
+        showSearchBar={false}
       />
     </div>
   );
