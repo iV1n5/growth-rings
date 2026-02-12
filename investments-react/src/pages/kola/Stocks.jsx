@@ -49,6 +49,17 @@ export default function Stocks() {
       showSorterTooltip: false,
     },
     {
+      title: "Name",
+      dataIndex: "name",
+      key: "name",
+      inputType: "input",
+      required: true,
+      width: "12em",
+      align: "left",
+      sorter: createStringSorter("name"),
+      showSorterTooltip: false,
+    },
+    {
       title: "Ticker",
       dataIndex: "ticker",
       key: "ticker",
@@ -65,20 +76,9 @@ export default function Stocks() {
       key: "isin",
       inputType: "input",
       required: false,
-      width: "14em",
+      width: "10em",
       align: "left",
       sorter: createStringSorter("isin"),
-      showSorterTooltip: false,
-    },
-    {
-      title: "Name",
-      dataIndex: "name",
-      key: "name",
-      inputType: "input",
-      required: true,
-      width: "20em",
-      align: "left",
-      sorter: createStringSorter("name"),
       showSorterTooltip: false,
     },
     {
@@ -87,7 +87,7 @@ export default function Stocks() {
       key: "description",
       inputType: "input",
       required: false,
-      width: "30em",
+      width: "40em",
       align: "left",
       sorter: createStringSorter("description"),
       showSorterTooltip: false,
@@ -97,6 +97,7 @@ export default function Stocks() {
   return (
     <div>
       <h1>Stocks</h1>
+      <div style={{ display: "inline-block" }}>
       <EditableTable
         columns={columns}
         apiEndpoints={{
@@ -116,6 +117,7 @@ export default function Stocks() {
         pagination={false}
         showSearchBar={true}
       />
+      </div>
     </div>
   );
 }

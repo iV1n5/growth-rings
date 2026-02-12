@@ -145,6 +145,7 @@ export default function SavingsAccounts() {
   return (
     <div>
       <h1>Saving Accounts</h1>
+      <div style={{ display: "inline-block" }}>
       <EditableTable
         columns={columns}
         apiEndpoints={API_ENDPOINTS}
@@ -161,6 +162,7 @@ export default function SavingsAccounts() {
         pagination={false}
         showSearchBar={true}
       />
+      </div>
     </div>
   );
 }

@@ -24,12 +24,6 @@ const items = [
     label: <Link to="portfolio">Portfolio</Link>,
   },
   {
-    key: "stocks-platforms",
-    icon: <AccountBalanceIcon />,
-    permission: "",
-    label: <Link to="tradingplatforms">Trading Platforms</Link>,
-  },
-  {
     key: "stocks",
     icon: <WalletIcon />,
     permission: "",
@@ -74,6 +68,12 @@ const items = [
         label: <Link to="savingsperformance">Performance</Link>,
       },
     ],
+  },
+  {
+    key: "stocks-platforms",
+    icon: <AccountBalanceIcon />,
+    permission: "",
+    label: <Link to="tradingplatforms">Trading Platforms</Link>,
   },
   // {
   //   key: "bonds",
