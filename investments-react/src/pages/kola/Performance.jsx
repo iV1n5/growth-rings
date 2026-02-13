@@ -236,13 +236,24 @@ export default function Performance() {
       render: (value) => (value ? dayjs(value).format("DD.MM.YYYY") : ""),
     },
     {
-      title: "Duration (days)",
+      title: "Duration",
       dataIndex: "duration",
       key: "duration",
       width: "10em",
       align: "right",
       sorter: createNumberSorter("duration"),
       showSorterTooltip: false,
+      render: (value) => {
+        if (!value) return "";
+        const match = String(value).match(/(\d+)y\s*(\d+)m\s*(\d+)d/);
+        if (!match) return value;
+        const [, years, months, days] = match.map(Number);
+        const parts = [];
+        if (years) parts.push(`${years}y`);
+        if (months) parts.push(`${months}m`);
+        if (days || parts.length === 0) parts.push(`${days}d`);
+        return parts.join(" ");
+      },
     },
     {
       title: "Current Unit Value",
@@ -416,10 +427,10 @@ export default function Performance() {
           checked={byPlatform}
           onChange={(checked) => setByPlatform(checked)}
         />{" "}
-        group by Trading Platform
+        Trading Platforms
       </div>
       {distribution.length > 0 && (
-        <div style={{ marginBottom: 24, width: "70em" }}>
+        <div style={{ marginBottom: 24 }}>
           <div style={{ display: "flex", borderRadius: 6, overflow: "hidden", height: 24 }}>
             {distribution.map((item) => (
               <Tooltip

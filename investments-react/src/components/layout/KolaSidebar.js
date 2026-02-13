@@ -180,7 +180,7 @@ const KolaSidebar = () => {
     <Sider
       breakpoint="lg"
       collapsedWidth="0"
-      width={300}
+      width={240}
       style={{
         background: colorBgContainer,
       }}

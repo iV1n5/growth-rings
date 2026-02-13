@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useCallback, useEffect } from "react";
 import { EditableTable } from "../../components/tables";
 import axiosService from "../../helpers/axios";
-import { createStringSorter } from "../../utils";
+import { createStringSorter, createNumberSorter } from "../../utils";
 
 const API_ENDPOINTS = {
   list: "nala/api/stocks/",
@@ -31,6 +31,10 @@ export default function Stocks() {
     fetchData();
   }, [fetchData]);
 
+  const templateTotal = useMemo(() => {
+    return data.reduce((sum, s) => sum + (Number(s.template_value) || 0), 0);
+  }, [data]);
+
   const columns = [
     {
       title: "Type",
@@ -38,7 +42,7 @@ export default function Stocks() {
       key: "stock_type",
       inputType: "select",
       required: true,
-      width: "8em",
+      width: "6em",
       align: "center",
       options: [
         { value: "STOCK", label: "Stock" },
@@ -54,7 +58,7 @@ export default function Stocks() {
       key: "name",
       inputType: "input",
       required: true,
-      width: "12em",
+      width: "10em",
       align: "left",
       sorter: createStringSorter("name"),
       showSorterTooltip: false,
@@ -65,7 +69,7 @@ export default function Stocks() {
       key: "ticker",
       inputType: "input",
       required: false,
-      width: "10em",
+      width: "8em",
       align: "left",
       sorter: createStringSorter("ticker"),
       showSorterTooltip: false,
@@ -92,7 +96,43 @@ export default function Stocks() {
       sorter: createStringSorter("description"),
       showSorterTooltip: false,
     },
+    {
+      title: "Monthly",
+      dataIndex: "template_value",
+      key: "template_value",
+      inputType: "number",
+      required: false,
+      width: "8em",
+      align: "right",
+      suffix: "€",
+      sorter: createNumberSorter("template_value"),
+      showSorterTooltip: false,
+      render: (value) =>
+        value ? Number(value).toFixed(2) + " €" : "",
+    },
+    {
+      title: "%",
+      dataIndex: "template_pct",
+      key: "template_pct",
+      width: "6em",
+      align: "right",
+      editable: false,
+      render: (_, record) => {
+        const val = Number(record.template_value) || 0;
+        if (!val || !templateTotal) return "";
+        return ((val / templateTotal) * 100).toFixed(1) + " %";
+      },
+    },
   ];
+
+  const summaryRows = useMemo(() => [{
+    label: "Total",
+    columns: ["template_value", "template_pct"],
+    data: {
+      template_value: templateTotal ? templateTotal.toFixed(2) + " €" : "",
+      template_pct: "100.0 %",
+    },
+  }], [templateTotal]);
 
   return (
     <div>
@@ -116,6 +156,9 @@ export default function Stocks() {
         }}
         pagination={false}
         showSearchBar={false}
+        showSummary={true}
+        summaryRows={summaryRows}
+        summaryLabelColumnIndex={4}
       />
       </div>
     </div>

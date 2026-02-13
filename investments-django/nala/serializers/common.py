@@ -19,6 +19,10 @@ class TradingPlatformSerializer(serializers.ModelSerializer):
 
 
 class StockSerializer(serializers.ModelSerializer):
+    current_market_value = serializers.DecimalField(
+        max_digits=15, decimal_places=3, read_only=True
+    )
+
     class Meta:
         model = Stock
         fields = "__all__"

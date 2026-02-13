@@ -62,17 +62,13 @@ const EditableTable = ({
   defaultHeight = 700,
   onSaveSuccess = null,
   onDeleteSuccess = null,
+  extraHeaderButtons = null,
   ...tableProps
 }) => {
-  const [pageSize, setPageSize] = useState(10);
   const paginationConfig = pagination
     ? {
-        pageSize: pageSize,
-        showSizeChanger: true,
-        pageSizeOptions: ["10", "20", "50", "100", "500"],
-        onChange: (page, newPageSize) => {
-          setPageSize(newPageSize);
-        },
+        pageSize: 15,
+        showSizeChanger: false,
         locale: { items_per_page: "table.items_per_page" },
         position: ["topRight", "bottomRight"],
       }
@@ -614,7 +610,7 @@ const EditableTable = ({
           alignItems: "center",
         }}
       >
-        <div>
+        <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
           {permissions.canAdd && (
             <Button
               size="small"
@@ -623,6 +619,7 @@ const EditableTable = ({
               style={{ width: "2em" }}
             ></Button>
           )}
+          {extraHeaderButtons}
         </div>
         <div>
           {showSearchBar && (

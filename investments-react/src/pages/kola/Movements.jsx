@@ -7,7 +7,8 @@ import {
   createDateSorter,
 } from "../../utils";
 import dayjs from "dayjs";
-import { message } from "antd";
+import { message, Button, Modal, Table, InputNumber, DatePicker } from "antd";
+import PlaylistAddIcon from "@mui/icons-material/PlaylistAdd";
 
 const API_ENDPOINTS = {
   list: "nala/api/movements/",
@@ -16,11 +17,20 @@ const API_ENDPOINTS = {
   delete: "nala/api/movements/",
 };
 
+const BULK_INVEST_API = "nala/api/bulk-invest/";
+
 export default function Movements() {
   const [data, setData] = useState([]);
   const [stocks, setStocks] = useState([]);
   const [platforms, setPlatforms] = useState([]);
   const [loading, setLoading] = useState(false);
+
+  // Invest modal state
+  const [investModalVisible, setInvestModalVisible] = useState(false);
+  const [templateStocks, setTemplateStocks] = useState([]);
+  const [unitValues, setUnitValues] = useState({}); // stock_id -> unit_value
+  const [investing, setInvesting] = useState(false);
+  const [investDate, setInvestDate] = useState(dayjs());
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -45,6 +55,99 @@ export default function Movements() {
     fetchData();
   }, [fetchData]);
 
+  const openInvestModal = () => {
+    const withTemplate = stocks.filter((s) => s.template_value);
+    setTemplateStocks(withTemplate);
+    setUnitValues({});
+    setInvestDate(dayjs());
+    setInvestModalVisible(true);
+  };
+
+  const handleInvest = async () => {
+    const investments = templateStocks
+      .filter((s) => unitValues[s.id] && unitValues[s.id] > 0)
+      .map((s) => ({
+        stock_id: s.id,
+        unit_value: unitValues[s.id],
+      }));
+
+    if (investments.length === 0) {
+      message.error("Please enter at least one unit value");
+      return;
+    }
+
+    setInvesting(true);
+    try {
+      const response = await axiosService.post(BULK_INVEST_API, {
+        investments,
+        date: investDate.format("YYYY-MM-DD"),
+      });
+      message.success(`${response.data.count} movements created`);
+      setInvestModalVisible(false);
+      fetchData();
+    } catch (error) {
+      console.error("Failed to invest:", error);
+      message.error("Failed to create movements");
+    } finally {
+      setInvesting(false);
+    }
+  };
+
+  const investColumns = [
+    {
+      title: "Stock",
+      dataIndex: "name",
+      key: "name",
+      // width: "8em",
+      render: (value, record) => value || record.ticker,
+    },
+    {
+      title: "Value",
+      dataIndex: "template_value",
+      key: "template_value",
+      width: "8em",
+      align: "right",
+      render: (value) => Number(value).toFixed(2) + " €",
+    },
+    {
+      title: "Unit Value",
+      dataIndex: "unit_value",
+      key: "unit_value",
+      width: "10em",
+      align: "right",
+      render: (_, record) => (
+        <InputNumber
+          min={0}
+          step={0.001}
+          precision={3}
+          suffix="€"
+          placeholder={
+            record.current_market_value
+              ? Number(record.current_market_value).toFixed(3)
+              : undefined
+          }
+          style={{ width: "10em" }}
+          value={unitValues[record.id]}
+          onChange={(val) =>
+            setUnitValues((prev) => ({ ...prev, [record.id]: val }))
+          }
+        />
+      ),
+    },
+    {
+      title: "Quantity",
+      dataIndex: "quantity_preview",
+      width: "8em",
+      key: "quantity_preview",
+      align: "right",
+      render: (_, record) => {
+        const uv = unitValues[record.id];
+        if (!uv || uv <= 0) return "";
+        return (Number(record.template_value) / uv).toFixed(6);
+      },
+    },
+  ];
+
   const columns = [
     {
       title: "Date",
@@ -55,6 +158,7 @@ export default function Movements() {
       width: "10em",
       align: "center",
       sorter: createDateSorter("date"),
+      defaultSortOrder: "descend",
       showSorterTooltip: false,
       render: (value) => (value ? dayjs(value).format("DD.MM.YYYY") : ""),
     },
@@ -80,22 +184,13 @@ export default function Movements() {
       key: "stock",
       inputType: "select",
       required: true,
-      width: "20em",
+      width: "10em",
       align: "left",
       options: stocks.map((stock) => ({
         value: stock.id,
-        label: `${stock.ticker || stock.isin} - ${stock.name}`,
+        label: stock.name,
       })),
-      render: (value, record) => {
-        if (record.stock_name) {
-          const stock = stocks.find((s) => s.id === record.stock);
-          if (stock) {
-            return `${stock.ticker || ""} ${stock.isin || ""} - ${stock.name}`.trim();
-          }
-          return record.stock_name;
-        }
-        return value;
-      },
+      render: (_, record) => record.stock_name || "",
       sorter: createStringSorter("stock_name"),
       showSorterTooltip: false,
     },
@@ -203,6 +298,7 @@ export default function Movements() {
   return (
     <div>
       <h1>Movements</h1>
+      <div style={{ display: "inline-block" }}>
       <EditableTable
         columns={columns}
         apiEndpoints={{
@@ -220,9 +316,55 @@ export default function Movements() {
           canEdit: true,
           canDelete: true,
         }}
-        pagination={false}
+        extraHeaderButtons={
+          <Button
+            size="small"
+            icon={<PlaylistAddIcon sx={{ fontSize: 16 }} />}
+            onClick={openInvestModal}
+            style={{ width: "2em" }}
+          />
+        }
+        pagination={true}
         showSearchBar={false}
       />
+      </div>
+
+      <Modal
+        title="Add movements from template"
+        open={investModalVisible}
+        onCancel={() => setInvestModalVisible(false)}
+        width={700}
+        footer={[
+          <Button key="cancel" onClick={() => setInvestModalVisible(false)}>
+            Cancel
+          </Button>,
+          <Button
+            key="invest"
+            type="primary"
+            icon={<PlaylistAddIcon fontSize="small" />}
+            loading={investing}
+            onClick={handleInvest}
+          >
+            Invest
+          </Button>,
+        ]}
+      >
+        <div style={{ marginBottom: 16 }}>
+          <span style={{ marginRight: 8 }}>Date:</span>
+          <DatePicker
+            value={investDate}
+            onChange={(date) => setInvestDate(date)}
+            format="DD.MM.YYYY"
+          />
+        </div>
+        <Table
+          dataSource={templateStocks}
+          columns={investColumns}
+          rowKey="id"
+          size="small"
+          pagination={false}
+        />
+      </Modal>
     </div>
   );
 }

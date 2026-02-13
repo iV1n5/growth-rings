@@ -6,7 +6,8 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
 from decimal import Decimal
-from ..models import Movement, Stock, SavingsAccount
+from ..models import Movement, Stock, SavingsAccount, TradingPlatform
+from ..serializers import MovementSerializer
 
 
 class PerformanceView(APIView):
@@ -381,3 +382,76 @@ class PortfolioView(APIView):
             )
 
         return Response(portfolio_data, status=status.HTTP_200_OK)
+
+
+class BulkInvestView(APIView):
+    def post(self, request):
+        investments = request.data.get("investments", [])
+        if not investments:
+            return Response(
+                {"error": "No investments provided"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            platform = TradingPlatform.objects.get(name="Trade Republic")
+        except TradingPlatform.DoesNotExist:
+            return Response(
+                {"error": "Trading platform 'Trade Republic' not found"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        date_str = request.data.get("date")
+        if date_str:
+            from datetime import datetime
+            invest_date = datetime.strptime(date_str, "%Y-%m-%d").date()
+        else:
+            invest_date = timezone.now().date()
+
+        created_movements = []
+        errors = []
+
+        for item in investments:
+            stock_id = item.get("stock_id")
+            unit_value = item.get("unit_value")
+
+            if not stock_id or not unit_value:
+                errors.append(f"Missing stock_id or unit_value in item: {item}")
+                continue
+
+            try:
+                stock = Stock.objects.get(id=stock_id)
+            except Stock.DoesNotExist:
+                errors.append(f"Stock {stock_id} not found")
+                continue
+
+            if not stock.template_value:
+                errors.append(f"Stock {stock.name} has no template value")
+                continue
+
+            unit_value_decimal = Decimal(str(unit_value))
+            quantity = (stock.template_value / unit_value_decimal).quantize(
+                Decimal("0.000001")
+            )
+
+            movement = Movement.objects.create(
+                date=invest_date,
+                action="BUY",
+                stock=stock,
+                trading_platform=platform,
+                quantity=quantity,
+                unit_value=unit_value_decimal,
+                fee=Decimal("0"),
+            )
+            created_movements.append(movement)
+
+        serializer = MovementSerializer(created_movements, many=True)
+
+        response_data = {
+            "created": serializer.data,
+            "count": len(created_movements),
+        }
+        if errors:
+            response_data["errors"] = errors
+
+        return Response(response_data, status=status.HTTP_201_CREATED)

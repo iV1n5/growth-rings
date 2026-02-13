@@ -29,7 +29,11 @@ class Stock(models.Model):
     isin = models.CharField(max_length=12, blank=True, null=True)
     name = models.CharField(max_length=100, blank=True, null=True)
     description = models.CharField(max_length=255, blank=True, null=True)
+    template_value = models.DecimalField(max_digits=15, decimal_places=2, blank=True, null=True)
     tax_percentage = 0.26
+
+    def __str__(self):
+        return self.name or ""
 
     def get_exchange_rate_to_eur(self, from_currency):
         """Get exchange rate from currency to EUR (cached for 1 minute)"""
