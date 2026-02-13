@@ -417,10 +417,10 @@ const EditableTable = ({
             onClick={() => save(record.key)}
           />
           <Popconfirm
-            title={"Abbrechen?"}
+            title={"Cancel?"}
             onConfirm={cancel}
-            okText={"ja"}
-            cancelText={"nein"}
+            okText={"Yes"}
+            cancelText={"No"}
             icon={null}
           >
             <Button size="small" icon={<UndoOutlined />} />
@@ -435,10 +435,10 @@ const EditableTable = ({
           />
           {canDeleteRecord && (
             <Popconfirm
-              title={"Wirklich löschen?"}
+              title={"Really delete?"}
               onConfirm={() => deleteRecord(record.key)}
-              okText={"ja"}
-              cancelText={"nein"}
+              okText={"Yes"}
+              cancelText={"No"}
               icon={null}
             >
               <Button size="small" icon={<DeleteOutlined />} />
@@ -624,7 +624,7 @@ const EditableTable = ({
         <div>
           {showSearchBar && (
             <Input
-              placeholder={"Suchen ..."}
+              placeholder={"Search..."}
               value={searchText}
               allowClear
               onChange={handleSearch}
