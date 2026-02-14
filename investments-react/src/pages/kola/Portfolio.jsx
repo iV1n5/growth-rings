@@ -103,7 +103,7 @@ export default function Portfolio() {
       current_value: formatMoney(totals.current_value, 2),
       allocation: "100,00 %",
     };
-  }, [data]);
+  }, [data, formatMoney]);
 
   const summaryRows = useMemo(
     () => [

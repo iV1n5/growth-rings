@@ -94,7 +94,7 @@ export default function SavingsPerformance() {
       interest_percentage_gross: <Text type={avgInterestPercentageGross > 0 ? "success" : avgInterestPercentageGross < 0 ? "danger" : undefined}>{formatNumber(avgInterestPercentageGross, 2)} %</Text>,
       interest_percentage_net: <Text type={avgInterestPercentageNet > 0 ? "success" : avgInterestPercentageNet < 0 ? "danger" : undefined}>{formatNumber(avgInterestPercentageNet, 2)} %</Text>,
     };
-  }, [data]);
+  }, [data, formatMoney]);
 
   const summaryRows = useMemo(
     () => [

@@ -133,7 +133,7 @@ export default function Stocks() {
       template_value: templateTotal ? formatMoney(templateTotal, 2) : "",
       template_pct: "100.0 %",
     },
-  }], [templateTotal]);
+  }], [templateTotal, formatMoney]);
 
   return (
     <div>
