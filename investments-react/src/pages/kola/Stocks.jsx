@@ -149,6 +149,7 @@ export default function Stocks() {
         }}
         initialData={data}
         onDataChange={setData}
+        loading={loading}
         showActions={true}
         permissions={{
           canAdd: true,

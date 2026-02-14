@@ -109,6 +109,7 @@ export default function TradingPlatforms() {
         }}
         initialData={data}
         onDataChange={setData}
+        loading={loading}
         style={{ width: "40em" }}
         showActions={true}
         permissions={{

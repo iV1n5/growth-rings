@@ -473,6 +473,7 @@ export default function Performance() {
         scroll={{ x: "max-content" }}
         initialData={data}
         onDataChange={setData}
+        loading={loading}
         showActions={false}
         customSave={customSave}
         permissions={{

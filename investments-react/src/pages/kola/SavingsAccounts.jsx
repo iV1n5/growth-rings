@@ -147,6 +147,7 @@ export default function SavingsAccounts() {
         apiEndpoints={API_ENDPOINTS}
         initialData={data}
         onDataChange={setData}
+        loading={loading}
         showActions={true}
         customEdit={customEdit}
         customSave={customSave}

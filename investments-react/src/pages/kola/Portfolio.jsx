@@ -246,6 +246,7 @@ export default function Portfolio() {
         apiEndpoints={API_ENDPOINTS}
         initialData={data}
         onDataChange={setData}
+        loading={loading}
         showActions={false}
         permissions={{
           canAdd: false,

@@ -311,6 +311,7 @@ export default function Movements() {
         }}
         initialData={data}
         onDataChange={setData}
+        loading={loading}
         showActions={true}
         customSave={customSave}
         permissions={{
