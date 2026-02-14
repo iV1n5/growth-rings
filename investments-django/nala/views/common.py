@@ -137,12 +137,18 @@ class PerformanceView(APIView):
             )
             current_value_neat = current_value_gross - tax_value - sum_fees
 
-            # Get platform name (if grouping by platform)
-            platform_name = ""
+            # Get platform name(s)
             if by_platform:
                 platform_name = (
                     movements.first().trading_platform.name if movements.first() else ""
                 )
+            else:
+                platform_names = (
+                    movements.values_list("trading_platform__name", flat=True)
+                    .distinct()
+                    .order_by("trading_platform__name")
+                )
+                platform_name = ", ".join([n for n in platform_names if n])
 
             performance_data.append(
                 {
