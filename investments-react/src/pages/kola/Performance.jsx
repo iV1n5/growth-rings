@@ -259,7 +259,7 @@ export default function Performance() {
       title: "Quantity",
       dataIndex: "remaining_quantity",
       key: "remaining_quantity",
-      width: "10em",
+      width: "8em",
       align: "right",
       sorter: createNumberSorter("remaining_quantity"),
       showSorterTooltip: false,
@@ -269,7 +269,7 @@ export default function Performance() {
       title: "Avg Unit Value",
       dataIndex: "average_unit_value",
       key: "average_unit_value",
-      width: "12em",
+      width: "10em",
       align: "right",
       sorter: createNumberSorter("average_unit_value"),
       showSorterTooltip: false,
@@ -306,7 +306,7 @@ export default function Performance() {
       render: (value) => value ? <Text type={value > 0 ? "success" : value < 0 ? "danger" : undefined}>{formatMoney(value, 2)}</Text> : "",
     },
     {
-      title: <div>Gross<br />Current Value</div>,
+      title: <div>Gross<br />Value €</div>,
       dataIndex: "current_value_gross",
       key: "current_value_gross",
       width: "9em",
@@ -370,13 +370,12 @@ export default function Performance() {
     {
       title: (
         <div>
-          Net<br />Current Value
-          <ToolTipIcon title="Current total value after taxes minus fees" />
+          <ToolTipIcon title="Current total value after taxes minus fees" /> Net<br /> Value €
         </div>
       ),
       dataIndex: "current_value_neat",
       key: "current_value_neat",
-      width: "10em",
+      width: "8em",
       align: "right",
       fixed: "right",
       sorter: createNumberSorter("current_value_neat"),

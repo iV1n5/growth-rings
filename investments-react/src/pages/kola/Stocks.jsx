@@ -3,6 +3,7 @@ import { EditableTable } from "../../components/tables";
 import axiosService from "../../helpers/axios";
 import { createStringSorter, createNumberSorter } from "../../utils";
 import { usePrivacy } from "../../hooks/privacyContext";
+import ToolTipIcon from "../../components/layout/ToolTipIcon";
 
 const API_ENDPOINTS = {
   list: "nala/api/stocks/",
@@ -66,7 +67,9 @@ export default function Stocks() {
       showSorterTooltip: false,
     },
     {
-      title: "Ticker",
+      title: <div>
+        Ticker <ToolTipIcon title="from Yahoo Finance" />
+        </div>,
       dataIndex: "ticker",
       key: "ticker",
       inputType: "input",
