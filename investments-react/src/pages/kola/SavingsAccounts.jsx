@@ -3,6 +3,7 @@ import { EditableTable } from "../../components/tables";
 import axiosService from "../../helpers/axios";
 import { createStringSorter, createNumberSorter, createDateSorter } from "../../utils";
 import dayjs from "dayjs";
+import { usePrivacy } from "../../hooks/privacyContext";
 
 const API_ENDPOINTS = {
   list: "nala/api/savings-accounts/",
@@ -15,6 +16,7 @@ export default function SavingsAccounts() {
   const [data, setData] = useState([]);
   const [platforms, setPlatforms] = useState([]);
   const [loading, setLoading] = useState(false);
+  const { formatMoney } = usePrivacy();
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -107,13 +109,7 @@ export default function SavingsAccounts() {
       align: "right",
       sorter: createNumberSorter("amount"),
       showSorterTooltip: false,
-      render: (value) =>
-        value != null
-          ? Number(value).toLocaleString("de-DE", {
-              minimumFractionDigits: 2,
-              maximumFractionDigits: 2,
-            }) + " €"
-          : "",
+      render: (value) => (value != null ? formatMoney(value, 2) : ""),
     },
     {
       title: "Duration (months)",

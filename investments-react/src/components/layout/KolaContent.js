@@ -10,6 +10,10 @@ import ProtectedRoute from "../../routers/ProtectedRoutes";
 import KolaFooter from "./KolaFooter";
 import KolaLogin from "./KolaLoginButton";
 import { useMenuSelection } from "../../hooks/menuContext";
+import { usePrivacy } from "../../hooks/privacyContext";
+import { Button } from "antd";
+import VisibilityIcon from "@mui/icons-material/Visibility";
+import VisibilityOffIcon from "@mui/icons-material/VisibilityOff";
 
 const { Header, Content } = Layout;
 
@@ -22,6 +26,7 @@ export default function KolaContent() {
   const location = useLocation();
 
   const { menuSelection } = useMenuSelection();
+  const { privacyMode, togglePrivacy } = usePrivacy();
 
   const routes = [
 
@@ -58,7 +63,17 @@ export default function KolaContent() {
         {/* <Watch /> */}
 
         <div className="header-language-login-right">
-
+          <Button
+            icon={
+              privacyMode ? (
+                <VisibilityOffIcon sx={{ fontSize: 18 }} />
+              ) : (
+                <VisibilityIcon sx={{ fontSize: 18 }} />
+              )
+            }
+            onClick={togglePrivacy}
+            style={{ marginRight: 8 }}
+          />
           <KolaLogin />
         </div>
       </Header>

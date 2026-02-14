@@ -2,6 +2,7 @@ import React, { useState, useMemo, useCallback, useEffect } from "react";
 import { EditableTable } from "../../components/tables";
 import axiosService from "../../helpers/axios";
 import { createStringSorter, createNumberSorter } from "../../utils";
+import { usePrivacy } from "../../hooks/privacyContext";
 
 const API_ENDPOINTS = {
   list: "nala/api/stocks/",
@@ -13,6 +14,7 @@ const API_ENDPOINTS = {
 export default function Stocks() {
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(false);
+  const { formatMoney } = usePrivacy();
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -107,8 +109,7 @@ export default function Stocks() {
       suffix: "€",
       sorter: createNumberSorter("template_value"),
       showSorterTooltip: false,
-      render: (value) =>
-        value ? Number(value).toFixed(2) + " €" : "",
+      render: (value) => (value ? formatMoney(value, 2) : ""),
     },
     {
       title: "%",
@@ -129,7 +130,7 @@ export default function Stocks() {
     label: "Total",
     columns: ["template_value", "template_pct"],
     data: {
-      template_value: templateTotal ? templateTotal.toFixed(2) + " €" : "",
+      template_value: templateTotal ? formatMoney(templateTotal, 2) : "",
       template_pct: "100.0 %",
     },
   }], [templateTotal]);

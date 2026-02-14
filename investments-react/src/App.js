@@ -1,6 +1,7 @@
 import { ConfigProvider } from "antd";
 import { AuthProvider } from "./hooks/authContext";
 import { LocaleProvider } from "./hooks/localeContext";
+import { PrivacyProvider } from "./hooks/privacyContext";
 
 import KolaApp from "./pages/KolaApp";
 
@@ -24,7 +25,9 @@ function App() {
             },
           }}
         >
-          <KolaApp />
+          <PrivacyProvider>
+            <KolaApp />
+          </PrivacyProvider>
         </ConfigProvider>
       </LocaleProvider>
     </AuthProvider>

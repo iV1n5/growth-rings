@@ -8,6 +8,7 @@ import {
 } from "../../utils";
 import dayjs from "dayjs";
 import { Progress, Tooltip, Typography } from "antd";
+import { usePrivacy } from "../../hooks/privacyContext";
 
 const { Text } = Typography;
 
@@ -18,8 +19,7 @@ const API_ENDPOINTS = {
   delete: "nala/api/savings-performance/",
 };
 
-// Helper function to format currency with thousands separator
-const formatCurrency = (value, decimals = 2) => {
+const formatNumber = (value, decimals = 2) => {
   if (!value && value !== 0) return "";
   return Number(value).toLocaleString('it-IT', {
     minimumFractionDigits: decimals,
@@ -30,6 +30,7 @@ const formatCurrency = (value, decimals = 2) => {
 export default function SavingsPerformance() {
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(false);
+  const { formatMoney } = usePrivacy();
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -84,14 +85,14 @@ export default function SavingsPerformance() {
       : 0;
 
     return {
-      amount: formatCurrency(totals.amount, 2) + " €",
-      interest_value_gross: <Text type={totals.interest_value_gross > 0 ? "success" : totals.interest_value_gross < 0 ? "danger" : undefined}>{formatCurrency(totals.interest_value_gross, 2)} €</Text>,
-      total_value_gross: formatCurrency(totals.total_value_gross, 2) + " €",
-      tax_value: formatCurrency(totals.tax_value, 2) + " €",
-      interest_value_net: <Text type={totals.interest_value_net > 0 ? "success" : totals.interest_value_net < 0 ? "danger" : undefined}>{formatCurrency(totals.interest_value_net, 2)} €</Text>,
-      total_value_net: formatCurrency(totals.total_value_net, 2) + " €",
-      interest_percentage_gross: <Text type={avgInterestPercentageGross > 0 ? "success" : avgInterestPercentageGross < 0 ? "danger" : undefined}>{formatCurrency(avgInterestPercentageGross, 2)} %</Text>,
-      interest_percentage_net: <Text type={avgInterestPercentageNet > 0 ? "success" : avgInterestPercentageNet < 0 ? "danger" : undefined}>{formatCurrency(avgInterestPercentageNet, 2)} %</Text>,
+      amount: formatMoney(totals.amount, 2),
+      interest_value_gross: <Text type={totals.interest_value_gross > 0 ? "success" : totals.interest_value_gross < 0 ? "danger" : undefined}>{formatMoney(totals.interest_value_gross, 2)}</Text>,
+      total_value_gross: formatMoney(totals.total_value_gross, 2),
+      tax_value: formatMoney(totals.tax_value, 2),
+      interest_value_net: <Text type={totals.interest_value_net > 0 ? "success" : totals.interest_value_net < 0 ? "danger" : undefined}>{formatMoney(totals.interest_value_net, 2)}</Text>,
+      total_value_net: formatMoney(totals.total_value_net, 2),
+      interest_percentage_gross: <Text type={avgInterestPercentageGross > 0 ? "success" : avgInterestPercentageGross < 0 ? "danger" : undefined}>{formatNumber(avgInterestPercentageGross, 2)} %</Text>,
+      interest_percentage_net: <Text type={avgInterestPercentageNet > 0 ? "success" : avgInterestPercentageNet < 0 ? "danger" : undefined}>{formatNumber(avgInterestPercentageNet, 2)} %</Text>,
     };
   }, [data]);
 
@@ -203,7 +204,7 @@ export default function SavingsPerformance() {
       align: "right",
       sorter: createNumberSorter("amount"),
       showSorterTooltip: false,
-      render: (value) => (value ? formatCurrency(value, 2) + " €" : ""),
+      render: (value) => (value ? formatMoney(value, 2) : ""),
     },
     {
       title: "Yearly %",
@@ -213,7 +214,7 @@ export default function SavingsPerformance() {
       align: "right",
       sorter: createNumberSorter("yearly_interest_percentage"),
       showSorterTooltip: false,
-      render: (value) => (value ? formatCurrency(value, 2) + " %" : ""),
+      render: (value) => (value ? formatNumber(value, 2) + " %" : ""),
     },
     {
       title: "Interest % (Gross)",
@@ -223,7 +224,7 @@ export default function SavingsPerformance() {
       align: "right",
       sorter: createNumberSorter("interest_percentage_gross"),
       showSorterTooltip: false,
-      render: (value) => value ? <Text type={value > 0 ? "success" : value < 0 ? "danger" : undefined}>{formatCurrency(value, 2)} %</Text> : "",
+      render: (value) => value ? <Text type={value > 0 ? "success" : value < 0 ? "danger" : undefined}>{formatNumber(value, 2)} %</Text> : "",
     },
     {
       title: "Interest € (Gross)",
@@ -233,7 +234,7 @@ export default function SavingsPerformance() {
       align: "right",
       sorter: createNumberSorter("interest_value_gross"),
       showSorterTooltip: false,
-      render: (value) => value ? <Text type={value > 0 ? "success" : value < 0 ? "danger" : undefined}>{formatCurrency(value, 2)} €</Text> : "",
+      render: (value) => value ? <Text type={value > 0 ? "success" : value < 0 ? "danger" : undefined}>{formatMoney(value, 2)}</Text> : "",
     },
     {
       title: "Total (Gross)",
@@ -243,7 +244,7 @@ export default function SavingsPerformance() {
       align: "right",
       sorter: createNumberSorter("total_value_gross"),
       showSorterTooltip: false,
-      render: (value) => (value ? formatCurrency(value, 2) + " €" : ""),
+      render: (value) => (value ? formatMoney(value, 2) : ""),
     },
     {
       title: "Tax %",
@@ -253,7 +254,7 @@ export default function SavingsPerformance() {
       align: "right",
       sorter: createNumberSorter("tax_percentage"),
       showSorterTooltip: false,
-      render: (value) => (value ? formatCurrency(value, 2) + " %" : ""),
+      render: (value) => (value ? formatNumber(value, 2) + " %" : ""),
     },
     {
       title: "Tax €",
@@ -263,7 +264,7 @@ export default function SavingsPerformance() {
       align: "right",
       sorter: createNumberSorter("tax_value"),
       showSorterTooltip: false,
-      render: (value) => (value ? formatCurrency(value, 2) + " €" : ""),
+      render: (value) => (value ? formatMoney(value, 2) : ""),
     },
     {
       title: "Interest % (Net)",
@@ -273,7 +274,7 @@ export default function SavingsPerformance() {
       align: "right",
       sorter: createNumberSorter("interest_percentage_net"),
       showSorterTooltip: false,
-      render: (value) => value ? <Text type={value > 0 ? "success" : value < 0 ? "danger" : undefined}>{formatCurrency(value, 2)} %</Text> : "",
+      render: (value) => value ? <Text type={value > 0 ? "success" : value < 0 ? "danger" : undefined}>{formatNumber(value, 2)} %</Text> : "",
     },
     {
       title: "Interest € (Net)",
@@ -283,7 +284,7 @@ export default function SavingsPerformance() {
       align: "right",
       sorter: createNumberSorter("interest_value_net"),
       showSorterTooltip: false,
-      render: (value) => value ? <Text type={value > 0 ? "success" : value < 0 ? "danger" : undefined}>{formatCurrency(value, 2)} €</Text> : "",
+      render: (value) => value ? <Text type={value > 0 ? "success" : value < 0 ? "danger" : undefined}>{formatMoney(value, 2)}</Text> : "",
     },
     {
       title: "Total (Net)",
@@ -293,7 +294,7 @@ export default function SavingsPerformance() {
       align: "right",
       sorter: createNumberSorter("total_value_net"),
       showSorterTooltip: false,
-      render: (value) => (value ? formatCurrency(value, 2) + " €" : ""),
+      render: (value) => (value ? formatMoney(value, 2) : ""),
     },
   ];
 

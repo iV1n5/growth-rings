@@ -10,6 +10,7 @@ import {
 } from "../../utils";
 import dayjs from "dayjs";
 import { Switch, Tooltip, Typography } from "antd";
+import { usePrivacy } from "../../hooks/privacyContext";
 
 const { Text } = Typography;
 
@@ -25,8 +26,7 @@ const API_ENDPOINTS = {
   delete: "nala/api/performance/",
 };
 
-// Helper function to format currency with thousands separator
-const formatCurrency = (value, decimals = 2) => {
+const formatNumber = (value, decimals = 2) => {
   if (!value && value !== 0) return "";
   return Number(value).toLocaleString('it-IT', {
     minimumFractionDigits: decimals,
@@ -38,6 +38,7 @@ export default function Performance() {
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(false);
   const [byPlatform, setByPlatform] = useState(true);
+  const { formatMoney } = usePrivacy();
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -133,16 +134,16 @@ export default function Performance() {
     );
 
     return {
-      sum_bought: formatCurrency(totals.sum_bought, 2) + " €",
-      sum_sold: formatCurrency(totals.sum_sold, 2) + " €",
-      sum_fees: formatCurrency(totals.sum_fees, 2) + " €",
-      interest_value_gross: <Text type={totals.interest_value_gross > 0 ? "success" : totals.interest_value_gross < 0 ? "danger" : undefined}>{formatCurrency(totals.interest_value_gross, 2)} €</Text>,
-      current_value_gross: formatCurrency(totals.current_value_gross, 2) + " €",
-      tax_value: formatCurrency(totals.tax_value, 2) + " €",
-      interest_value_neat: <Text type={totals.interest_value_neat > 0 ? "success" : totals.interest_value_neat < 0 ? "danger" : undefined}>{formatCurrency(totals.interest_value_neat, 2)} €</Text>,
-      current_value_neat: formatCurrency(totals.current_value_neat, 2) + " €",
-      interest_percentage_gross: <Text type={totals.interest_percentage_gross > 0 ? "success" : totals.interest_percentage_gross < 0 ? "danger" : undefined}>{formatCurrency(totals.interest_percentage_gross, 2)} %</Text>,
-      interest_percentage_neat: <Text type={totals.interest_percentage_neat > 0 ? "success" : totals.interest_percentage_neat < 0 ? "danger" : undefined}>{formatCurrency(totals.interest_percentage_neat, 2)} %</Text>,
+      sum_bought: formatMoney(totals.sum_bought, 2),
+      sum_sold: formatMoney(totals.sum_sold, 2),
+      sum_fees: formatMoney(totals.sum_fees, 2),
+      interest_value_gross: <Text type={totals.interest_value_gross > 0 ? "success" : totals.interest_value_gross < 0 ? "danger" : undefined}>{formatMoney(totals.interest_value_gross, 2)}</Text>,
+      current_value_gross: formatMoney(totals.current_value_gross, 2),
+      tax_value: formatMoney(totals.tax_value, 2),
+      interest_value_neat: <Text type={totals.interest_value_neat > 0 ? "success" : totals.interest_value_neat < 0 ? "danger" : undefined}>{formatMoney(totals.interest_value_neat, 2)}</Text>,
+      current_value_neat: formatMoney(totals.current_value_neat, 2),
+      interest_percentage_gross: <Text type={totals.interest_percentage_gross > 0 ? "success" : totals.interest_percentage_gross < 0 ? "danger" : undefined}>{formatNumber(totals.interest_percentage_gross, 2)} %</Text>,
+      interest_percentage_neat: <Text type={totals.interest_percentage_neat > 0 ? "success" : totals.interest_percentage_neat < 0 ? "danger" : undefined}>{formatNumber(totals.interest_percentage_neat, 2)} %</Text>,
       allocation: "100,00 %",
     };
   }, [data]);
@@ -212,7 +213,7 @@ export default function Performance() {
       align: "right",
       sorter: createNumberSorter("sum_bought"),
       showSorterTooltip: false,
-      render: (value) => (value ? formatCurrency(value, 2) + " €" : ""),
+      render: (value) => (value ? formatMoney(value, 2) : ""),
     },
     {
       title: "Sold",
@@ -222,7 +223,7 @@ export default function Performance() {
       align: "right",
       sorter: createNumberSorter("sum_sold"),
       showSorterTooltip: false,
-      render: (value) => (value ? formatCurrency(value, 2) + " €" : ""),
+      render: (value) => (value ? formatMoney(value, 2) : ""),
     },
 
     {
@@ -263,7 +264,7 @@ export default function Performance() {
       align: "right",
       sorter: createNumberSorter("current_unit_value"),
       showSorterTooltip: false,
-      render: (value) => (value ? formatCurrency(value, 3) + " €" : ""),
+      render: (value) => (value ? formatMoney(value, 3) : ""),
     },
     {
       title: "Avg Unit Value",
@@ -273,7 +274,7 @@ export default function Performance() {
       align: "right",
       sorter: createNumberSorter("average_unit_value"),
       showSorterTooltip: false,
-      render: (value) => (value ? formatCurrency(value, 3) + " €" : ""),
+      render: (value) => (value ? formatMoney(value, 3) : ""),
     },
     {
       title: "Quantity",
@@ -283,7 +284,7 @@ export default function Performance() {
       align: "right",
       sorter: createNumberSorter("remaining_quantity"),
       showSorterTooltip: false,
-      render: (value) => (value ? formatCurrency(value, 6) : ""),
+      render: (value) => (value ? formatNumber(value, 6) : ""),
     },
     {
       title: "Interest % (Gross)",
@@ -293,7 +294,7 @@ export default function Performance() {
       align: "right",
       sorter: createNumberSorter("interest_percentage_gross"),
       showSorterTooltip: false,
-      render: (value) => value ? <Text type={value > 0 ? "success" : value < 0 ? "danger" : undefined}>{formatCurrency(value, 2)} %</Text> : "",
+      render: (value) => value ? <Text type={value > 0 ? "success" : value < 0 ? "danger" : undefined}>{formatNumber(value, 2)} %</Text> : "",
     },
     {
       title: "Interest € (Gross)",
@@ -303,7 +304,7 @@ export default function Performance() {
       align: "right",
       sorter: createNumberSorter("interest_value_gross"),
       showSorterTooltip: false,
-      render: (value) => value ? <Text type={value > 0 ? "success" : value < 0 ? "danger" : undefined}>{formatCurrency(value, 2)} €</Text> : "",
+      render: (value) => value ? <Text type={value > 0 ? "success" : value < 0 ? "danger" : undefined}>{formatMoney(value, 2)}</Text> : "",
     },
     {
       title: "Current Value (Gross)",
@@ -313,7 +314,7 @@ export default function Performance() {
       align: "right",
       sorter: createNumberSorter("current_value_gross"),
       showSorterTooltip: false,
-      render: (value) => (value ? formatCurrency(value, 2) + " €" : ""),
+      render: (value) => (value ? formatMoney(value, 2) : ""),
     },
     {
       title: "Fees",
@@ -323,7 +324,7 @@ export default function Performance() {
       align: "right",
       sorter: createNumberSorter("sum_fees"),
       showSorterTooltip: false,
-      render: (value) => (value ? formatCurrency(value, 2) + " €" : ""),
+      render: (value) => (value ? formatMoney(value, 2) : ""),
     },
     {
       title: "Tax %",
@@ -333,7 +334,7 @@ export default function Performance() {
       align: "right",
       sorter: createNumberSorter("tax_percentage"),
       showSorterTooltip: false,
-      render: (value) => (value ? formatCurrency(value, 2) + " %" : ""),
+      render: (value) => (value ? formatNumber(value, 2) + " %" : ""),
     },
     {
       title: "Tax €",
@@ -343,7 +344,7 @@ export default function Performance() {
       align: "right",
       sorter: createNumberSorter("tax_value"),
       showSorterTooltip: false,
-      render: (value) => (value ? formatCurrency(value, 2) + " €" : ""),
+      render: (value) => (value ? formatMoney(value, 2) : ""),
     },
     {
       title: "Interest % (Net)",
@@ -353,7 +354,7 @@ export default function Performance() {
       align: "right",
       sorter: createNumberSorter("interest_percentage_neat"),
       showSorterTooltip: false,
-      render: (value) => value ? <Text type={value > 0 ? "success" : value < 0 ? "danger" : undefined}>{formatCurrency(value, 2)} %</Text> : "",
+      render: (value) => value ? <Text type={value > 0 ? "success" : value < 0 ? "danger" : undefined}>{formatNumber(value, 2)} %</Text> : "",
     },
     {
       title: "Interest € (Net)",
@@ -363,7 +364,7 @@ export default function Performance() {
       align: "right",
       sorter: createNumberSorter("interest_value_neat"),
       showSorterTooltip: false,
-      render: (value) => value ? <Text type={value > 0 ? "success" : value < 0 ? "danger" : undefined}>{formatCurrency(value, 2)} €</Text> : "",
+      render: (value) => value ? <Text type={value > 0 ? "success" : value < 0 ? "danger" : undefined}>{formatMoney(value, 2)}</Text> : "",
     },
     {
       title: (
@@ -378,7 +379,7 @@ export default function Performance() {
       align: "right",
       sorter: createNumberSorter("current_value_neat"),
       showSorterTooltip: false,
-      render: (value) => (value ? formatCurrency(value, 2) + " €" : ""),
+      render: (value) => (value ? formatMoney(value, 2) : ""),
     },
     {
       title: "Allocation",
@@ -390,7 +391,7 @@ export default function Performance() {
       showSorterTooltip: false,
       render: (_, record) => {
         if (!record.current_value_neat || !totalCurrentValueNeat) return "";
-        return formatCurrency((record.current_value_neat / totalCurrentValueNeat) * 100, 2) + " %";
+        return formatNumber((record.current_value_neat / totalCurrentValueNeat) * 100, 2) + " %";
       },
     },
   ];
@@ -435,7 +436,7 @@ export default function Performance() {
             {distribution.map((item) => (
               <Tooltip
                 key={item.name}
-                title={`${item.name}: ${formatCurrency(item.value, 2)} € (${formatCurrency(item.percentage, 1)}%)`}
+                title={`${item.name}: ${formatMoney(item.value, 2)} (${formatNumber(item.percentage, 1)}%)`}
               >
                 <div
                   style={{
@@ -452,7 +453,7 @@ export default function Performance() {
             {distribution.map((item) => (
               <div key={item.name} style={{ display: "flex", alignItems: "center", gap: 6 }}>
                 <div style={{ width: 12, height: 12, borderRadius: 2, backgroundColor: item.color }} />
-                <span>{item.name} {formatCurrency(item.percentage, 1)}%</span>
+                <span>{item.name} {formatNumber(item.percentage, 1)}%</span>
               </div>
             ))}
           </div>

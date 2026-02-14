@@ -3,6 +3,7 @@ import { EditableTable } from "../../components/tables";
 import axiosService from "../../helpers/axios";
 import { createStringSorter, createNumberSorter } from "../../utils";
 import { Tag, Typography, Tooltip } from "antd";
+import { usePrivacy } from "../../hooks/privacyContext";
 
 const { Text } = Typography;
 
@@ -26,7 +27,7 @@ const GROUP_COLORS = {
   Savings: "#722ed1",
 };
 
-const formatCurrency = (value, decimals = 2) => {
+const formatNumber = (value, decimals = 2) => {
   if (!value && value !== 0) return "";
   return Number(value).toLocaleString("it-IT", {
     minimumFractionDigits: decimals,
@@ -37,6 +38,7 @@ const formatCurrency = (value, decimals = 2) => {
 export default function Portfolio() {
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(false);
+  const { formatMoney } = usePrivacy();
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -95,10 +97,10 @@ export default function Portfolio() {
         : 0;
 
     return {
-      invested: formatCurrency(totals.invested, 2) + " €",
-      interest_percentage_net: <Text type={totalInterestPercentage > 0 ? "success" : totalInterestPercentage < 0 ? "danger" : undefined}>{formatCurrency(totalInterestPercentage, 2)} %</Text>,
-      interest_value_net: <Text type={totals.interest_value_net > 0 ? "success" : totals.interest_value_net < 0 ? "danger" : undefined}>{formatCurrency(totals.interest_value_net, 2)} €</Text>,
-      current_value: formatCurrency(totals.current_value, 2) + " €",
+      invested: formatMoney(totals.invested, 2),
+      interest_percentage_net: <Text type={totalInterestPercentage > 0 ? "success" : totalInterestPercentage < 0 ? "danger" : undefined}>{formatNumber(totalInterestPercentage, 2)} %</Text>,
+      interest_value_net: <Text type={totals.interest_value_net > 0 ? "success" : totals.interest_value_net < 0 ? "danger" : undefined}>{formatMoney(totals.interest_value_net, 2)}</Text>,
+      current_value: formatMoney(totals.current_value, 2),
       allocation: "100,00 %",
     };
   }, [data]);
@@ -159,7 +161,7 @@ export default function Portfolio() {
       align: "right",
       sorter: createNumberSorter("invested"),
       showSorterTooltip: false,
-      render: (value) => (value ? formatCurrency(value, 2) + " €" : ""),
+      render: (value) => (value ? formatMoney(value, 2) : ""),
     },
     {
       title: "Interest % (Net)",
@@ -169,7 +171,7 @@ export default function Portfolio() {
       align: "right",
       sorter: createNumberSorter("interest_percentage_net"),
       showSorterTooltip: false,
-      render: (value) => value ? <Text type={value > 0 ? "success" : value < 0 ? "danger" : undefined}>{formatCurrency(value, 2)} %</Text> : "",
+      render: (value) => value ? <Text type={value > 0 ? "success" : value < 0 ? "danger" : undefined}>{formatNumber(value, 2)} %</Text> : "",
     },
     {
       title: "Interest (Net)",
@@ -179,7 +181,7 @@ export default function Portfolio() {
       align: "right",
       sorter: createNumberSorter("interest_value_net"),
       showSorterTooltip: false,
-      render: (value) => value ? <Text type={value > 0 ? "success" : value < 0 ? "danger" : undefined}>{formatCurrency(value, 2)} €</Text> : "",
+      render: (value) => value ? <Text type={value > 0 ? "success" : value < 0 ? "danger" : undefined}>{formatMoney(value, 2)}</Text> : "",
     },
     {
       title: "Current Value",
@@ -189,7 +191,7 @@ export default function Portfolio() {
       align: "right",
       sorter: createNumberSorter("current_value"),
       showSorterTooltip: false,
-      render: (value) => (value ? formatCurrency(value, 2) + " €" : ""),
+      render: (value) => (value ? formatMoney(value, 2) : ""),
     },
     {
       title: "Allocation",
@@ -201,7 +203,7 @@ export default function Portfolio() {
       showSorterTooltip: false,
       render: (_, record) => {
         if (!record.current_value || !totalCurrentValue) return "";
-        return formatCurrency((record.current_value / totalCurrentValue) * 100, 2) + " %";
+        return formatNumber((record.current_value / totalCurrentValue) * 100, 2) + " %";
       },
     },
   ];
@@ -215,7 +217,7 @@ export default function Portfolio() {
             {distribution.map((item) => (
               <Tooltip
                 key={item.type}
-                title={`${item.type}: ${formatCurrency(item.value, 2)} € (${formatCurrency(item.percentage, 1)}%)`}
+                title={`${item.type}: ${formatMoney(item.value, 2)} (${formatNumber(item.percentage, 1)}%)`}
               >
                 <div
                   style={{
@@ -232,7 +234,7 @@ export default function Portfolio() {
             {distribution.map((item) => (
               <div key={item.type} style={{ display: "flex", alignItems: "center", gap: 6 }}>
                 <div style={{ width: 12, height: 12, borderRadius: 2, backgroundColor: item.color }} />
-                <span>{item.type} {formatCurrency(item.percentage, 1)}%</span>
+                <span>{item.type} {formatNumber(item.percentage, 1)}%</span>
               </div>
             ))}
           </div>

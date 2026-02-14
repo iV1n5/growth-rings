@@ -9,6 +9,7 @@ import {
 import dayjs from "dayjs";
 import { message, Button, Modal, Table, InputNumber, DatePicker } from "antd";
 import PlaylistAddIcon from "@mui/icons-material/PlaylistAdd";
+import { usePrivacy } from "../../hooks/privacyContext";
 
 const API_ENDPOINTS = {
   list: "nala/api/movements/",
@@ -31,6 +32,7 @@ export default function Movements() {
   const [unitValues, setUnitValues] = useState({}); // stock_id -> unit_value
   const [investing, setInvesting] = useState(false);
   const [investDate, setInvestDate] = useState(dayjs());
+  const { formatMoney } = usePrivacy();
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -107,7 +109,7 @@ export default function Movements() {
       key: "template_value",
       width: "8em",
       align: "right",
-      render: (value) => Number(value).toFixed(2) + " €",
+      render: (value) => formatMoney(value, 2),
     },
     {
       title: "Unit Value",
@@ -234,7 +236,7 @@ export default function Movements() {
       align: "right",
       sorter: createNumberSorter("unit_value"),
       showSorterTooltip: false,
-      render: (value) => (value ? Number(value).toFixed(3) + " €" : ""),
+      render: (value) => (value ? formatMoney(value, 3) : ""),
     },
     {
       title: "Value",
@@ -252,7 +254,7 @@ export default function Movements() {
           record.unit_value && record.quantity
             ? Number(record.unit_value) * Number(record.quantity)
             : value;
-        return calculatedValue ? Number(calculatedValue).toFixed(2) + " €" : "";
+        return calculatedValue ? formatMoney(calculatedValue, 2) : "";
       },
     },
     {
@@ -267,7 +269,7 @@ export default function Movements() {
       align: "right",
       sorter: createNumberSorter("fee"),
       showSorterTooltip: false,
-      render: (value) => (value ? Number(value).toFixed(2) + " €" : ""),
+      render: (value) => (value ? formatMoney(value, 2) : ""),
     },
   ];
 
