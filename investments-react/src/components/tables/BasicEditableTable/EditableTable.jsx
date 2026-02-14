@@ -70,7 +70,7 @@ const EditableTable = ({
         pageSize: 15,
         showSizeChanger: false,
         locale: { items_per_page: "table.items_per_page" },
-        position: ["topRight", "bottomRight"],
+        position: ["bottomRight"],
       }
     : false;
 
@@ -654,7 +654,7 @@ const EditableTable = ({
           rowSelection={tableRowSelection}
           summary={tableSummary}
           locale={{
-            emptyText: <div style={{ height: "4em" }}>{"Keine Daten."}</div>,
+            emptyText: <div style={{ height: "4em" }}>{"no data"}</div>,
           }}
           scroll={{
             x: propsScroll?.x || undefined,

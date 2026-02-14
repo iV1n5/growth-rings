@@ -29,7 +29,6 @@ export default function KolaContent() {
   const { privacyMode, togglePrivacy } = usePrivacy();
 
   const routes = [
-
     {
       path: "/",
       component: KolaHome,
@@ -66,9 +65,9 @@ export default function KolaContent() {
           <Button
             icon={
               privacyMode ? (
-                <VisibilityOffIcon sx={{ fontSize: 18 }} />
+                <VisibilityOffIcon sx={{ fontSize: 12 }} />
               ) : (
-                <VisibilityIcon sx={{ fontSize: 18 }} />
+                <VisibilityIcon sx={{ fontSize: 12 }} />
               )
             }
             onClick={togglePrivacy}
@@ -89,7 +88,6 @@ export default function KolaContent() {
         }}
       >
         <Routes>
-
           <Route path="/login/" element={<Login />} />
 
           {routes.map(({ path, component: Component }) => (
@@ -103,7 +101,7 @@ export default function KolaContent() {
               }
             />
           ))}
-          
+
           <Route
             path="/STOCKS/"
             element={
@@ -112,7 +110,7 @@ export default function KolaContent() {
               </ProtectedRoute>
             }
           />
-            <Route
+          <Route
             path="/TRADINGPLATFORMS/"
             element={
               <ProtectedRoute>
@@ -120,7 +118,7 @@ export default function KolaContent() {
               </ProtectedRoute>
             }
           />
-            <Route
+          <Route
             path="/MOVEMENTS/"
             element={
               <ProtectedRoute>
@@ -128,7 +126,7 @@ export default function KolaContent() {
               </ProtectedRoute>
             }
           />
-            <Route
+          <Route
             path="/PERFORMANCE/"
             element={
               <ProtectedRoute>
@@ -136,7 +134,7 @@ export default function KolaContent() {
               </ProtectedRoute>
             }
           />
-            <Route
+          <Route
             path="/SAVINGSPERFORMANCE/"
             element={
               <ProtectedRoute>
@@ -144,7 +142,7 @@ export default function KolaContent() {
               </ProtectedRoute>
             }
           />
-            <Route
+          <Route
             path="/SAVINGS/"
             element={
               <ProtectedRoute>
@@ -152,7 +150,7 @@ export default function KolaContent() {
               </ProtectedRoute>
             }
           />
-            <Route
+          <Route
             path="/PORTFOLIO/"
             element={
               <ProtectedRoute>
@@ -160,7 +158,6 @@ export default function KolaContent() {
               </ProtectedRoute>
             }
           />
-
         </Routes>
       </Content>
       <KolaFooter />
