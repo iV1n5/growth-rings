@@ -4,13 +4,11 @@ import { Layout, Space, Menu, theme } from "antd";
 import { useAuth } from "../../hooks/authContext";
 import { useMenuSelection } from "../../hooks/menuContext";
 
-import DescriptionIcon from "@mui/icons-material/Description";
-import LocalShippingIcon from "@mui/icons-material/LocalShipping";
-
 import AccountBalanceIcon from "@mui/icons-material/AccountBalance";
 import TrendingUpIcon from "@mui/icons-material/TrendingUp";
 import FormatListNumberedIcon from "@mui/icons-material/FormatListNumbered";
-import WalletIcon from "@mui/icons-material/Wallet";
+import MenuIcon from "@mui/icons-material/Menu";
+import StorefrontIcon from "@mui/icons-material/Storefront";
 import DashboardIcon from "@mui/icons-material/Dashboard";
 import SavingsIcon from "@mui/icons-material/Savings";
 
@@ -25,13 +23,13 @@ const items = [
   },
   {
     key: "stocks",
-    icon: <WalletIcon />,
+    icon: <StorefrontIcon />,
     permission: "",
     label: "Stocks",
     children: [
       {
         key: "stocks-list",
-        icon: <WalletIcon />,
+        icon: <MenuIcon />,
         permission: "",
         label: <Link to="stocks">Stocks</Link>,
       },
