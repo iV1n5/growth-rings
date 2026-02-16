@@ -68,6 +68,15 @@ class PerformanceView(APIView):
                 )
             )["total"]
 
+            # Calculate sum_dividends (sum of quantity * unit_value where action=DIVIDEND)
+            dividend_movements = movements.filter(action="DIVIDEND")
+            sum_dividends = dividend_movements.aggregate(
+                total=Coalesce(
+                    Sum(F("quantity") * F("unit_value")),
+                    Value(0, output_field=DecimalField()),
+                )
+            )["total"]
+
             # Get first date
             first_date = movements.filter(action="BUY").aggregate(first=Min("date"))[
                 "first"
@@ -128,14 +137,36 @@ class PerformanceView(APIView):
                 else Decimal("0")
             )
 
-            # Net calculations
-            interest_value_neat = interest_value_gross - tax_value - sum_fees
+            # Dividend tax calculations
+            tax_dividend = (
+                sum_dividends * tax_percentage
+                if sum_dividends > 0
+                else Decimal("0")
+            )
+            net_dividends = sum_dividends - tax_dividend
+
+            # Net interest (only tax on interest, no fees)
+            interest_value_neat = interest_value_gross - tax_value
             interest_percentage_neat = (
                 (interest_value_neat / net_investment * 100)
                 if net_investment > 0
                 else Decimal("0")
             )
-            current_value_neat = current_value_gross - tax_value - sum_fees
+            current_value_neat = current_value_gross - tax_value - sum_fees + net_dividends
+
+            # Total calculations (interest + dividends, including fees)
+            total_value_gross = interest_value_gross + sum_dividends
+            total_percentage_gross = (
+                (total_value_gross / net_investment * 100)
+                if net_investment > 0
+                else Decimal("0")
+            )
+            total_value_neat = interest_value_neat + net_dividends - sum_fees
+            total_percentage_neat = (
+                (total_value_neat / net_investment * 100)
+                if net_investment > 0
+                else Decimal("0")
+            )
 
             # Get platform name(s)
             if by_platform:
@@ -167,10 +198,17 @@ class PerformanceView(APIView):
                     "interest_percentage_gross": float(interest_percentage_gross),
                     "interest_value_gross": float(interest_value_gross),
                     "current_value_gross": float(current_value_gross),
+                    "sum_dividends": float(sum_dividends),
+                    "tax_dividend": float(tax_dividend),
+                    "net_dividends": float(net_dividends),
                     "tax_percentage": float(tax_percentage * 100),
                     "tax_value": float(tax_value),
                     "interest_percentage_neat": float(interest_percentage_neat),
                     "interest_value_neat": float(interest_value_neat),
+                    "total_percentage_gross": float(total_percentage_gross),
+                    "total_value_gross": float(total_value_gross),
+                    "total_percentage_neat": float(total_percentage_neat),
+                    "total_value_neat": float(total_value_neat),
                     "current_value_neat": float(current_value_neat),
                 }
             )
@@ -302,6 +340,15 @@ class PortfolioView(APIView):
                 total=Coalesce(Sum("fee"), Value(0, output_field=DecimalField()))
             )["total"]
 
+            # Calculate sum_dividends
+            dividend_movements = movements.filter(action="DIVIDEND")
+            sum_dividends = dividend_movements.aggregate(
+                total=Coalesce(
+                    Sum(F("quantity") * F("unit_value")),
+                    Value(0, output_field=DecimalField()),
+                )
+            )["total"]
+
             quantity_bought = buy_movements.aggregate(
                 total=Coalesce(Sum("quantity"), Value(0, output_field=DecimalField()))
             )["total"]
@@ -328,13 +375,22 @@ class PortfolioView(APIView):
                 else Decimal("0")
             )
 
-            interest_value_net = interest_value_gross - tax_value - sum_fees
+            # Dividend tax
+            tax_dividend = (
+                sum_dividends * tax_percentage
+                if sum_dividends > 0
+                else Decimal("0")
+            )
+            net_dividends = sum_dividends - tax_dividend
+
+            # Total interest = interest + dividends (net of taxes and fees)
+            interest_value_net = interest_value_gross - tax_value - sum_fees + net_dividends
             interest_percentage_net = (
                 (interest_value_net / net_investment * 100)
                 if net_investment > 0
                 else Decimal("0")
             )
-            current_value_net = current_value_gross - tax_value - sum_fees
+            current_value_net = current_value_gross - tax_value - sum_fees + net_dividends
 
             portfolio_data.append(
                 {

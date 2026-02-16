@@ -155,7 +155,7 @@ export default function Movements() {
       title: "Date",
       dataIndex: "date",
       key: "date",
-      inputType: "date",
+      inputType: "datepicker",
       required: true,
       width: "10em",
       align: "center",
