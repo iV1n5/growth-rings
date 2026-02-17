@@ -212,7 +212,7 @@ export default function Portfolio() {
     <div>
       <h1>Portfolio</h1>
       {distribution.length > 0 && (
-        <div style={{ marginBottom: 24, width: "70em" }}>
+        <div style={{ marginBottom: 24, width: "55em" }}>
           <div style={{ display: "flex", borderRadius: 6, overflow: "hidden", height: 24 }}>
             {distribution.map((item) => (
               <Tooltip
