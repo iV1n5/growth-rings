@@ -156,7 +156,7 @@ export default function ETFSectors() {
             canDelete: true,
           }}
           pagination={false}
-          showSearchBar={false}
+          showSearchBar={true}
         />
       </div>
     </div>

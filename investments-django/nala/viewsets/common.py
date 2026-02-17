@@ -1,7 +1,42 @@
 from rest_framework import viewsets
 from rest_framework.filters import SearchFilter
+from django.db.models import Q
+from django.db.models.functions import Cast
+from django.db.models import CharField
 
 from nala.models import TradingPlatform, Stock, SavingsAccount, Movement, ETFCountryAllocation, ETFSectorAllocation
+
+
+class DateSearchFilter(SearchFilter):
+    """SearchFilter that also searches date fields by casting them to text."""
+
+    date_search_fields = []
+
+    def filter_queryset(self, request, queryset, view):
+        date_fields = getattr(view, "date_search_fields", [])
+        if not date_fields:
+            return super().filter_queryset(request, queryset, view)
+
+        search_terms = self.get_search_terms(request)
+        if not search_terms:
+            return super().filter_queryset(request, queryset, view)
+
+        # First apply the normal search filter
+        base_qs = super().filter_queryset(request, queryset, view)
+
+        # Then build OR query for date fields
+        date_q = Q()
+        annotations = {}
+        for field in date_fields:
+            ann_name = f"{field.replace('__', '_')}_str"
+            annotations[ann_name] = Cast(field, output_field=CharField())
+            for term in search_terms:
+                date_q |= Q(**{f"{ann_name}__icontains": term})
+
+        date_qs = queryset.annotate(**annotations).filter(date_q)
+
+        # Union: rows matching normal search OR date search
+        return (base_qs | date_qs).distinct()
 from nala.serializers import (
     TradingPlatformSerializer,
     StockSerializer,
@@ -31,8 +66,9 @@ class StockViewSet(viewsets.ModelViewSet):
 class SavingsAccountViewSet(viewsets.ModelViewSet):
     queryset = SavingsAccount.objects.all()
     serializer_class = SavingsAccountSerializer
-    filter_backends = [SearchFilter]
-    search_fields = ["name"]
+    filter_backends = [DateSearchFilter]
+    search_fields = ["name", "trading_platform__name"]
+    date_search_fields = ["start_date"]
 
 
 class ETFCountryAllocationViewSet(viewsets.ModelViewSet):
@@ -52,5 +88,6 @@ class ETFSectorAllocationViewSet(viewsets.ModelViewSet):
 class MovementViewSet(viewsets.ModelViewSet):
     queryset = Movement.objects.all().order_by("-date")
     serializer_class = MovementSerializer
-    filter_backends = [SearchFilter]
-    search_fields = ["stock__ticker", "stock__isin", "trading_platform__name"]
+    filter_backends = [DateSearchFilter]
+    search_fields = ["stock__ticker", "stock__isin", "stock__name", "trading_platform__name", "action"]
+    date_search_fields = ["date"]

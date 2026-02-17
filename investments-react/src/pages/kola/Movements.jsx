@@ -328,7 +328,7 @@ export default function Movements() {
           />
         }
         pagination={true}
-        showSearchBar={false}
+        showSearchBar={true}
       />
       </div>
 

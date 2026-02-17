@@ -61,7 +61,7 @@ export default function Stocks() {
       key: "name",
       inputType: "input",
       required: true,
-      width: "10em",
+      width: "12em",
       align: "left",
       sorter: createStringSorter("name"),
       showSorterTooltip: false,
