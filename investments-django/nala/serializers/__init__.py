@@ -4,4 +4,6 @@ from .common import (
     SavingsAccountSerializer,
     MovementSerializer,
     TradingPlatformSerializer,
+    ETFCountryAllocationSerializer,
+    ETFSectorAllocationSerializer,
 )

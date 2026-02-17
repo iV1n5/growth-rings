@@ -4,4 +4,6 @@ from .common import (
     SavingsAccountViewSet,
     MovementViewSet,
     TradingPlatformViewSet,
+    ETFCountryAllocationViewSet,
+    ETFSectorAllocationViewSet,
 )

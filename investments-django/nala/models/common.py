@@ -30,6 +30,7 @@ class Stock(models.Model):
     name = models.CharField(max_length=100, blank=True, null=True)
     description = models.CharField(max_length=255, blank=True, null=True)
     template_value = models.DecimalField(max_digits=15, decimal_places=2, blank=True, null=True)
+    last_etf_sync = models.DateTimeField(blank=True, null=True)
     tax_percentage = 0.26
 
     def __str__(self):
@@ -128,6 +129,22 @@ class SavingsAccount(models.Model):
     )
 
     tax_percentage = 0.26
+
+
+class ETFCountryAllocation(models.Model):
+    stock = models.ForeignKey(
+        "Stock", on_delete=models.CASCADE, related_name="country_allocations"
+    )
+    country = models.CharField(max_length=100)
+    percentage = models.DecimalField(max_digits=6, decimal_places=2)
+
+
+class ETFSectorAllocation(models.Model):
+    stock = models.ForeignKey(
+        "Stock", on_delete=models.CASCADE, related_name="sector_allocations"
+    )
+    sector = models.CharField(max_length=100)
+    percentage = models.DecimalField(max_digits=6, decimal_places=2)
 
 
 class Movement(models.Model):

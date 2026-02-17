@@ -8,6 +8,8 @@ from nala.viewsets import (
     StockViewSet,
     SavingsAccountViewSet,
     MovementViewSet,
+    ETFCountryAllocationViewSet,
+    ETFSectorAllocationViewSet,
 )
 
 router = routers.SimpleRouter()
@@ -24,3 +26,5 @@ router.register(r"trading-platforms", TradingPlatformViewSet)
 router.register(r"stocks", StockViewSet)
 router.register(r"savings-accounts", SavingsAccountViewSet)
 router.register(r"movements", MovementViewSet)
+router.register(r"etf-country-allocations", ETFCountryAllocationViewSet)
+router.register(r"etf-sector-allocations", ETFSectorAllocationViewSet)

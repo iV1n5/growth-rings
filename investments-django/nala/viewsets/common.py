@@ -1,12 +1,14 @@
 from rest_framework import viewsets
 from rest_framework.filters import SearchFilter
 
-from nala.models import TradingPlatform, Stock, SavingsAccount, Movement
+from nala.models import TradingPlatform, Stock, SavingsAccount, Movement, ETFCountryAllocation, ETFSectorAllocation
 from nala.serializers import (
     TradingPlatformSerializer,
     StockSerializer,
     SavingsAccountSerializer,
     MovementSerializer,
+    ETFCountryAllocationSerializer,
+    ETFSectorAllocationSerializer,
 )
 
 
@@ -31,6 +33,20 @@ class SavingsAccountViewSet(viewsets.ModelViewSet):
     serializer_class = SavingsAccountSerializer
     filter_backends = [SearchFilter]
     search_fields = ["name"]
+
+
+class ETFCountryAllocationViewSet(viewsets.ModelViewSet):
+    queryset = ETFCountryAllocation.objects.all()
+    serializer_class = ETFCountryAllocationSerializer
+    filter_backends = [SearchFilter]
+    search_fields = ["stock__name", "country"]
+
+
+class ETFSectorAllocationViewSet(viewsets.ModelViewSet):
+    queryset = ETFSectorAllocation.objects.all()
+    serializer_class = ETFSectorAllocationSerializer
+    filter_backends = [SearchFilter]
+    search_fields = ["stock__name", "sector"]
 
 
 class MovementViewSet(viewsets.ModelViewSet):

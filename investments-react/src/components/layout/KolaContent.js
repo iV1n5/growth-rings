@@ -158,6 +158,30 @@ export default function KolaContent() {
               </ProtectedRoute>
             }
           />
+          <Route
+            path="/ETFALLOCATION/"
+            element={
+              <ProtectedRoute>
+                <KolaPages.ETFALLOCATION />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/ETFCOUNTRIES/"
+            element={
+              <ProtectedRoute>
+                <KolaPages.ETFCOUNTRIES />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/ETFSECTORS/"
+            element={
+              <ProtectedRoute>
+                <KolaPages.ETFSECTORS />
+              </ProtectedRoute>
+            }
+          />
         </Routes>
       </Content>
       <KolaFooter />

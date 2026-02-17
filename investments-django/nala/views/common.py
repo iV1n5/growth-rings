@@ -6,7 +6,7 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
 from decimal import Decimal
-from ..models import Movement, Stock, SavingsAccount, TradingPlatform
+from ..models import Movement, Stock, SavingsAccount, TradingPlatform, ETFCountryAllocation, ETFSectorAllocation
 from ..serializers import MovementSerializer
 
 
@@ -517,3 +517,133 @@ class BulkInvestView(APIView):
             response_data["errors"] = errors
 
         return Response(response_data, status=status.HTTP_201_CREATED)
+
+
+class ETFAllocationView(APIView):
+    def get(self, request):
+        # Get all ETF stocks with remaining quantity > 0
+        etf_stocks = Stock.objects.filter(stock_type="ETF")
+        etf_values = {}  # stock_id -> net_value
+
+        for stock in etf_stocks:
+            movements = Movement.objects.filter(stock=stock)
+
+            buy_movements = movements.filter(action="BUY")
+            sell_movements = movements.filter(action="SELL")
+
+            quantity_bought = buy_movements.aggregate(
+                total=Coalesce(Sum("quantity"), Value(0, output_field=DecimalField()))
+            )["total"]
+            quantity_sold = sell_movements.aggregate(
+                total=Coalesce(Sum("quantity"), Value(0, output_field=DecimalField()))
+            )["total"]
+
+            remaining_quantity = quantity_bought - quantity_sold
+            if remaining_quantity <= 0:
+                continue
+
+            current_unit_value = stock.current_value
+            if not current_unit_value:
+                continue
+
+            current_value = remaining_quantity * current_unit_value
+            etf_values[stock.id] = float(current_value)
+
+        total_etf_value = sum(etf_values.values())
+        if total_etf_value <= 0:
+            return Response({"countries": [], "sectors": []}, status=status.HTTP_200_OK)
+
+        # Weighted country allocation
+        country_weighted = {}
+        for stock_id, etf_value in etf_values.items():
+            weight = etf_value / total_etf_value
+            allocations = Stock.objects.get(id=stock_id).country_allocations.all()
+            for alloc in allocations:
+                country_weighted[alloc.country] = (
+                    country_weighted.get(alloc.country, 0)
+                    + float(alloc.percentage) * weight
+                )
+
+        # Weighted sector allocation
+        sector_weighted = {}
+        for stock_id, etf_value in etf_values.items():
+            weight = etf_value / total_etf_value
+            allocations = Stock.objects.get(id=stock_id).sector_allocations.all()
+            for alloc in allocations:
+                sector_weighted[alloc.sector] = (
+                    sector_weighted.get(alloc.sector, 0)
+                    + float(alloc.percentage) * weight
+                )
+
+        countries = sorted(
+            [{"country": k, "percentage": round(v, 2)} for k, v in country_weighted.items()],
+            key=lambda x: x["percentage"],
+            reverse=True,
+        )
+        sectors = sorted(
+            [{"sector": k, "percentage": round(v, 2)} for k, v in sector_weighted.items()],
+            key=lambda x: x["percentage"],
+            reverse=True,
+        )
+
+        return Response(
+            {"countries": countries, "sectors": sectors},
+            status=status.HTTP_200_OK,
+        )
+
+
+class SyncETFAllocationsView(APIView):
+    def post(self, request):
+        import justetf_scraping
+
+        stock_id = request.data.get("stock_id")
+
+        if stock_id:
+            etf_stocks = Stock.objects.filter(id=stock_id, stock_type="ETF")
+        else:
+            etf_stocks = Stock.objects.filter(stock_type="ETF").exclude(isin__isnull=True).exclude(isin="")
+
+        results = []
+        errors = []
+
+        for stock in etf_stocks:
+            if not stock.isin:
+                errors.append(f"{stock.name}: no ISIN")
+                continue
+
+            try:
+                overview = justetf_scraping.get_etf_overview(stock.isin, include_gettex=False, expand_allocations=False)
+
+                # Sync countries
+                stock.country_allocations.all().delete()
+                for country in overview.get("countries", []):
+                    ETFCountryAllocation.objects.create(
+                        stock=stock,
+                        country=country["name"],
+                        percentage=Decimal(str(country["percentage"])),
+                    )
+
+                # Sync sectors
+                stock.sector_allocations.all().delete()
+                for sector in overview.get("sectors", []):
+                    ETFSectorAllocation.objects.create(
+                        stock=stock,
+                        sector=sector["name"],
+                        percentage=Decimal(str(sector["percentage"])),
+                    )
+
+                stock.last_etf_sync = timezone.now()
+                stock.save(update_fields=["last_etf_sync"])
+
+                results.append({
+                    "stock": stock.name,
+                    "countries": len(overview.get("countries", [])),
+                    "sectors": len(overview.get("sectors", [])),
+                })
+            except Exception as e:
+                errors.append(f"{stock.name}: {str(e)}")
+
+        return Response(
+            {"synced": results, "errors": errors},
+            status=status.HTTP_200_OK,
+        )

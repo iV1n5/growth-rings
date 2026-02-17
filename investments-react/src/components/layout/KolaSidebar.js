@@ -11,6 +11,9 @@ import MenuIcon from "@mui/icons-material/Menu";
 import StorefrontIcon from "@mui/icons-material/Storefront";
 import DashboardIcon from "@mui/icons-material/Dashboard";
 import SavingsIcon from "@mui/icons-material/Savings";
+import PieChartIcon from "@mui/icons-material/PieChart";
+import PublicIcon from "@mui/icons-material/Public";
+import CategoryIcon from "@mui/icons-material/Category";
 
 const { Sider } = Layout;
 
@@ -44,6 +47,24 @@ const items = [
         icon: <TrendingUpIcon />,
         permission: "",
         label: <Link to="performance">Performance</Link>,
+      },
+      {
+        key: "etf-allocation",
+        icon: <PieChartIcon />,
+        permission: "",
+        label: <Link to="etfallocation">ETF Allocation</Link>,
+      },
+      {
+        key: "etf-countries",
+        icon: <PublicIcon />,
+        permission: "",
+        label: <Link to="etfcountries">ETF Countries</Link>,
+      },
+      {
+        key: "etf-sectors",
+        icon: <CategoryIcon />,
+        permission: "",
+        label: <Link to="etfsectors">ETF Sectors</Link>,
       },
     ],
   },
