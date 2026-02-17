@@ -575,8 +575,17 @@ class ETFAllocationView(APIView):
                     + float(alloc.percentage) * weight
                 )
 
+        from ..country_data import get_country_code, get_continent
+
         countries = sorted(
-            [{"country": k, "percentage": round(v, 2)} for k, v in country_weighted.items()],
+            [
+                {
+                    "country": k,
+                    "percentage": round(v, 2),
+                    "code": get_country_code(k),
+                }
+                for k, v in country_weighted.items()
+            ],
             key=lambda x: x["percentage"],
             reverse=True,
         )
@@ -586,8 +595,19 @@ class ETFAllocationView(APIView):
             reverse=True,
         )
 
+        # Aggregate by continent
+        continent_weighted = {}
+        for k, v in country_weighted.items():
+            continent = get_continent(k) or "Other"
+            continent_weighted[continent] = continent_weighted.get(continent, 0) + v
+        continents = sorted(
+            [{"continent": k, "percentage": round(v, 2)} for k, v in continent_weighted.items()],
+            key=lambda x: x["percentage"],
+            reverse=True,
+        )
+
         return Response(
-            {"countries": countries, "sectors": sectors},
+            {"countries": countries, "sectors": sectors, "continents": continents},
             status=status.HTTP_200_OK,
         )
 
