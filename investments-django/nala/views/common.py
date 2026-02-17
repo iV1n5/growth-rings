@@ -593,10 +593,25 @@ class ETFAllocationView(APIView):
 
 
 class SyncETFAllocationsView(APIView):
+    def get(self, request):
+        """Return available scraper sources."""
+        from ..scrapers import SCRAPERS
+        sources = [{"value": key, "label": cfg["label"]} for key, cfg in SCRAPERS.items()]
+        return Response(sources)
+
     def post(self, request):
-        import justetf_scraping
+        from ..scrapers import SCRAPERS
 
         stock_id = request.data.get("stock_id")
+        source = request.data.get("source", "justetf")
+
+        scraper_cfg = SCRAPERS.get(source)
+        if not scraper_cfg:
+            return Response(
+                {"error": f"Unknown source: {source}. Available: {list(SCRAPERS.keys())}"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        scrape_fn = scraper_cfg["fn"]
 
         if stock_id:
             etf_stocks = Stock.objects.filter(id=stock_id, stock_type="ETF")
@@ -612,11 +627,11 @@ class SyncETFAllocationsView(APIView):
                 continue
 
             try:
-                overview = justetf_scraping.get_etf_overview(stock.isin, include_gettex=False, expand_allocations=False)
+                data = scrape_fn(stock.isin)
 
                 # Sync countries
                 stock.country_allocations.all().delete()
-                for country in overview.get("countries", []):
+                for country in data.get("countries", []):
                     ETFCountryAllocation.objects.create(
                         stock=stock,
                         country=country["name"],
@@ -625,7 +640,7 @@ class SyncETFAllocationsView(APIView):
 
                 # Sync sectors
                 stock.sector_allocations.all().delete()
-                for sector in overview.get("sectors", []):
+                for sector in data.get("sectors", []):
                     ETFSectorAllocation.objects.create(
                         stock=stock,
                         sector=sector["name"],
@@ -637,8 +652,8 @@ class SyncETFAllocationsView(APIView):
 
                 results.append({
                     "stock": stock.name,
-                    "countries": len(overview.get("countries", [])),
-                    "sectors": len(overview.get("sectors", [])),
+                    "countries": len(data.get("countries", [])),
+                    "sectors": len(data.get("sectors", [])),
                 })
             except Exception as e:
                 errors.append(f"{stock.name}: {str(e)}")

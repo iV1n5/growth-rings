@@ -24,19 +24,23 @@ const formatNumber = (value, decimals = 2) => {
 export default function ETFSectors() {
   const [data, setData] = useState([]);
   const [stocks, setStocks] = useState([]);
+  const [sources, setSources] = useState([]);
   const [loading, setLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [syncStockId, setSyncStockId] = useState(null);
+  const [syncSource, setSyncSource] = useState("justetf");
 
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
-      const [allocationsRes, stocksRes] = await Promise.all([
+      const [allocationsRes, stocksRes, sourcesRes] = await Promise.all([
         axiosService.get(API_ENDPOINTS.list),
         axiosService.get("nala/api/stocks/"),
+        axiosService.get("nala/api/sync-etf-allocations/"),
       ]);
       setData(allocationsRes.data);
       setStocks(stocksRes.data.filter((s) => s.stock_type === "ETF"));
+      setSources(sourcesRes.data);
     } catch (error) {
       console.error("Failed to fetch data:", error);
     } finally {
@@ -51,7 +55,7 @@ export default function ETFSectors() {
   const handleSync = async () => {
     setSyncing(true);
     try {
-      const payload = syncStockId ? { stock_id: syncStockId } : {};
+      const payload = { source: syncSource, ...(syncStockId && { stock_id: syncStockId }) };
       const response = await axiosService.post("nala/api/sync-etf-allocations/", payload);
       const { synced, errors } = response.data;
       if (synced.length > 0) {
@@ -124,12 +128,18 @@ export default function ETFSectors() {
             label: `${s.name}${s.last_etf_sync ? ` (${dayjs(s.last_etf_sync).format("DD.MM.YYYY")})` : ""}`,
           }))}
         />
+        <Select
+          style={{ width: 140 }}
+          value={syncSource}
+          onChange={(val) => setSyncSource(val)}
+          options={sources.map((s) => ({ value: s.value, label: s.label }))}
+        />
         <Button
           icon={<SyncIcon sx={{ fontSize: 16 }} />}
           loading={syncing}
           onClick={handleSync}
         >
-          Sync from JustETF
+          Sync
         </Button>
       </div>
       <div style={{ display: "inline-block" }}>
