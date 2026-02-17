@@ -96,11 +96,33 @@ export default function Stocks() {
       key: "description",
       inputType: "input",
       required: false,
-      width: "40em",
+      width: "20em",
       align: "left",
       sorter: createStringSorter("description"),
       showSorterTooltip: false,
     },
+    // {
+    //   title: "Country",
+    //   dataIndex: "country",
+    //   key: "country",
+    //   inputType: "input",
+    //   required: false,
+    //   width: "10em",
+    //   align: "left",
+    //   sorter: createStringSorter("country"),
+    //   showSorterTooltip: false,
+    // },
+    // {
+    //   title: "Sector",
+    //   dataIndex: "sector",
+    //   key: "sector",
+    //   inputType: "input",
+    //   required: false,
+    //   width: "10em",
+    //   align: "left",
+    //   sorter: createStringSorter("sector"),
+    //   showSorterTooltip: false,
+    // },
     {
       title: "Monthly",
       dataIndex: "template_value",
@@ -160,7 +182,7 @@ export default function Stocks() {
           canDelete: true,
         }}
         pagination={false}
-        showSearchBar={false}
+        showSearchBar={true}
         showSummary={true}
         summaryRows={summaryRows}
         summaryLabelColumnIndex={4}

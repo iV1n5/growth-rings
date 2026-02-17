@@ -30,6 +30,8 @@ class Stock(models.Model):
     name = models.CharField(max_length=100, blank=True, null=True)
     description = models.CharField(max_length=255, blank=True, null=True)
     template_value = models.DecimalField(max_digits=15, decimal_places=2, blank=True, null=True)
+    country = models.CharField(max_length=100, blank=True, null=True)
+    sector = models.CharField(max_length=100, blank=True, null=True)
     last_etf_sync = models.DateTimeField(blank=True, null=True)
     tax_percentage = 0.26
 
@@ -63,6 +65,30 @@ class Stock(models.Model):
         except Exception:
             return None
 
+    def _fill_country_sector_from_info(self, info):
+        """Auto-fill country and sector from Yahoo Finance info if not already set."""
+        updated_fields = []
+        if not self.country and info.get("country"):
+            self.country = info["country"]
+            updated_fields.append("country")
+        if not self.sector and info.get("sector"):
+            self.sector = info["sector"]
+            updated_fields.append("sector")
+        if updated_fields:
+            self.save(update_fields=updated_fields)
+
+    def fetch_country_sector(self):
+        """Explicitly fetch country/sector from Yahoo Finance."""
+        if not self.ticker:
+            return
+        if self.country and self.sector:
+            return
+        try:
+            info = yf.Ticker(self.ticker).info
+            self._fill_country_sector_from_info(info)
+        except Exception:
+            pass
+
     @property
     def current_market_value(self):
         """Fetch current market price and convert to EUR (cached for 1 minute)"""
@@ -79,16 +105,20 @@ class Stock(models.Model):
         else:
             # Fetch from Yahoo Finance
             stock = yf.Ticker(self.ticker)
-            price = stock.info.get("currentPrice") or stock.info.get(
+            info = stock.info
+            price = info.get("currentPrice") or info.get(
                 "regularMarketPrice"
             )
-            currency = stock.info.get("currency", "EUR")
+            currency = info.get("currency", "EUR")
 
             if not price:
                 return None
 
             # Cache for 600 seconds (10 minutes)
             cache.set(cache_key, {"price": price, "currency": currency}, 600)
+
+            # Auto-fill country/sector if missing
+            self._fill_country_sector_from_info(info)
 
         if currency == "EUR":
             return Decimal(str(price))

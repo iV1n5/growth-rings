@@ -52,7 +52,7 @@ const items = [
         key: "etf-allocation",
         icon: <PieChartIcon />,
         permission: "",
-        label: <Link to="etfallocation">ETF Allocation</Link>,
+        label: <Link to="etfallocation">Allocation</Link>,
       },
       {
         key: "etf-countries",

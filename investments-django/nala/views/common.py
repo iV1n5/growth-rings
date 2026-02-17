@@ -521,11 +521,12 @@ class BulkInvestView(APIView):
 
 class ETFAllocationView(APIView):
     def get(self, request):
-        # Get all ETF stocks with remaining quantity > 0
-        etf_stocks = Stock.objects.filter(stock_type="ETF")
-        etf_values = {}  # stock_id -> net_value
+        from ..country_data import get_country_code, get_continent
 
-        for stock in etf_stocks:
+        all_stocks = Stock.objects.filter(stock_type__in=["ETF", "STOCK"])
+        stock_values = {}  # stock_id -> (stock, net_value)
+
+        for stock in all_stocks:
             movements = Movement.objects.filter(stock=stock)
 
             buy_movements = movements.filter(action="BUY")
@@ -547,35 +548,43 @@ class ETFAllocationView(APIView):
                 continue
 
             current_value = remaining_quantity * current_unit_value
-            etf_values[stock.id] = float(current_value)
+            stock_values[stock.id] = (stock, float(current_value))
 
-        total_etf_value = sum(etf_values.values())
-        if total_etf_value <= 0:
-            return Response({"countries": [], "sectors": []}, status=status.HTTP_200_OK)
+        total_value = sum(v for _, v in stock_values.values())
+        if total_value <= 0:
+            return Response({"countries": [], "sectors": [], "continents": []}, status=status.HTTP_200_OK)
 
-        # Weighted country allocation
         country_weighted = {}
-        for stock_id, etf_value in etf_values.items():
-            weight = etf_value / total_etf_value
-            allocations = Stock.objects.get(id=stock_id).country_allocations.all()
-            for alloc in allocations:
-                country_weighted[alloc.country] = (
-                    country_weighted.get(alloc.country, 0)
-                    + float(alloc.percentage) * weight
-                )
-
-        # Weighted sector allocation
         sector_weighted = {}
-        for stock_id, etf_value in etf_values.items():
-            weight = etf_value / total_etf_value
-            allocations = Stock.objects.get(id=stock_id).sector_allocations.all()
-            for alloc in allocations:
-                sector_weighted[alloc.sector] = (
-                    sector_weighted.get(alloc.sector, 0)
-                    + float(alloc.percentage) * weight
-                )
 
-        from ..country_data import get_country_code, get_continent
+        for stock_id, (stock, net_value) in stock_values.items():
+            weight = net_value / total_value
+
+            if stock.stock_type == "ETF":
+                # ETFs: use allocation tables (weighted breakdown)
+                for alloc in stock.country_allocations.all():
+                    country_weighted[alloc.country] = (
+                        country_weighted.get(alloc.country, 0)
+                        + float(alloc.percentage) * weight
+                    )
+                for alloc in stock.sector_allocations.all():
+                    sector_weighted[alloc.sector] = (
+                        sector_weighted.get(alloc.sector, 0)
+                        + float(alloc.percentage) * weight
+                    )
+            else:
+                # Individual stocks: auto-fetch country/sector if missing
+                if not stock.country or not stock.sector:
+                    stock.fetch_country_sector()
+
+                if stock.country:
+                    country_weighted[stock.country] = (
+                        country_weighted.get(stock.country, 0) + 100.0 * weight
+                    )
+                if stock.sector:
+                    sector_weighted[stock.sector] = (
+                        sector_weighted.get(stock.sector, 0) + 100.0 * weight
+                    )
 
         countries = sorted(
             [

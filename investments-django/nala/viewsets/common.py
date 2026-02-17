@@ -60,7 +60,7 @@ class StockViewSet(viewsets.ModelViewSet):
     serializer_class = StockSerializer
 
     filter_backends = [SearchFilter]
-    search_fields = ["ticker", "isin", "name"]
+    search_fields = ["ticker", "isin", "name", "country", "sector"]
 
 
 class SavingsAccountViewSet(viewsets.ModelViewSet):
