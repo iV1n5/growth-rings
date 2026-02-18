@@ -159,7 +159,7 @@ export default function KolaContent() {
             }
           />
           <Route
-            path="/ETFALLOCATION/"
+            path="/etfallocation/"
             element={
               <ProtectedRoute>
                 <KolaPages.ETFALLOCATION />
@@ -167,7 +167,7 @@ export default function KolaContent() {
             }
           />
           <Route
-            path="/ETFCOUNTRIES/"
+            path="/etfcountries/"
             element={
               <ProtectedRoute>
                 <KolaPages.ETFCOUNTRIES />
@@ -175,7 +175,7 @@ export default function KolaContent() {
             }
           />
           <Route
-            path="/ETFSECTORS/"
+            path="/etfsectors/"
             element={
               <ProtectedRoute>
                 <KolaPages.ETFSECTORS />

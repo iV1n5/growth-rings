@@ -1,9 +1,13 @@
 import React, { useState, useMemo, useCallback, useEffect } from "react";
+import { Link } from "react-router-dom";
 import { EditableTable } from "../../components/tables";
 import axiosService from "../../helpers/axios";
 import { createStringSorter, createNumberSorter } from "../../utils";
 import { usePrivacy } from "../../hooks/privacyContext";
 import ToolTipIcon from "../../components/layout/ToolTipIcon";
+import { Button } from "antd";
+import PublicIcon from "@mui/icons-material/Public";
+import CategoryIcon from "@mui/icons-material/Category";
 
 const API_ENDPOINTS = {
   list: "nala/api/stocks/",
@@ -96,7 +100,7 @@ export default function Stocks() {
       key: "description",
       inputType: "input",
       required: false,
-      width: "20em",
+      // width: "40em",
       align: "left",
       sorter: createStringSorter("description"),
       showSorterTooltip: false,
@@ -163,6 +167,14 @@ export default function Stocks() {
   return (
     <div>
       <h1>Stocks</h1>
+      <div style={{ marginBottom: 16, display: "flex", gap: 8 }}>
+        <Link to="/etfcountries/">
+          <Button icon={<PublicIcon sx={{ fontSize: 16 }} />}>Countries</Button>
+        </Link>
+        <Link to="/etfsectors/">
+          <Button icon={<CategoryIcon sx={{ fontSize: 16 }} />}>Sectors</Button>
+        </Link>
+      </div>
       <div style={{ display: "inline-block" }}>
       <EditableTable
         columns={columns}
