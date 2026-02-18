@@ -3,11 +3,6 @@ import axiosService from "../../helpers/axios";
 import { Spin, Segmented } from "antd";
 import { LineChart } from "@mui/x-charts";
 
-const STOCK_COLORS = [
-  "#52c41a", "#1677ff", "#faad14", "#722ed1", "#eb2f96",
-  "#13c2c2", "#fa541c", "#2f54eb", "#a0d911", "#fa8c16",
-];
-
 const RANGES = [
   { label: "1M", months: 1 },
   { label: "3M", months: 3 },
@@ -40,7 +35,7 @@ export default function StockHistory() {
     fetchData();
   }, [fetchData]);
 
-  // Sort series by last value (largest first) and assign stable colors
+  // Sort series by last value (largest first)
   const sortedSeries = [...allSeries]
     .sort((a, b) => (b.data[b.data.length - 1] || 0) - (a.data[a.data.length - 1] || 0));
 
@@ -87,15 +82,13 @@ export default function StockHistory() {
         {dates.length > 0 && series.length > 0 ? (
           <LineChart
             height={480}
-            // margin={{ left: 0 }}
-            series={series.map((s, i) => ({
+            series={series.map((s) => ({
               id: String(s.id),
               data: s.data,
               label: s.name,
               stack: "total",
               area: true,
               showMark: false,
-              color: STOCK_COLORS[i % STOCK_COLORS.length],
             }))}
             xAxis={[{
               data: dates,
@@ -109,9 +102,11 @@ export default function StockHistory() {
             yAxis={[{ width: 60 }]}
             tooltip={{ trigger: "axis" }}
             sx={{
-              "& .MuiAreaElement-root": { fillOpacity: 0.8 },
-              "& .MuiChartsAxis-left .MuiChartsAxis-tickLabel": {
-                textOverflow: "clip",
+              "& .MuiAreaElement-root": {
+                fillOpacity: 0.3,
+              },
+              "& .MuiLineElement-root": {
+                strokeWidth: 2,
               },
             }}
           />

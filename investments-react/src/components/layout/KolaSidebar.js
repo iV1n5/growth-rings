@@ -12,7 +12,9 @@ import StorefrontIcon from "@mui/icons-material/Storefront";
 import DashboardIcon from "@mui/icons-material/Dashboard";
 import SavingsIcon from "@mui/icons-material/Savings";
 import PieChartIcon from "@mui/icons-material/PieChart";
-import TimelineIcon from "@mui/icons-material/Timeline";
+import ShowChartIcon from "@mui/icons-material/ShowChart";
+import AreaChartIcon from "@mui/icons-material/AreaChart";
+import PercentIcon from "@mui/icons-material/Percent";
 
 const { Sider } = Layout;
 
@@ -43,7 +45,7 @@ const items = [
       },
       {
         key: "stocks-performance",
-        icon: <TrendingUpIcon />,
+        icon: <PercentIcon />,
         permission: "",
         label: <Link to="performance">Performance</Link>,
       },
@@ -55,9 +57,15 @@ const items = [
       },
       {
         key: "stock-history",
-        icon: <TimelineIcon />,
+        icon: <AreaChartIcon />,
         permission: "",
         label: <Link to="/stockhistory/">History</Link>,
+      },
+      {
+        key: "portfolio-return",
+        icon: <ShowChartIcon />,
+        permission: "",
+        label: <Link to="/portfolioreturn/">Return</Link>,
       },
     ],
   },

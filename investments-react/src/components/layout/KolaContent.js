@@ -190,6 +190,14 @@ export default function KolaContent() {
               </ProtectedRoute>
             }
           />
+          <Route
+            path="/portfolioreturn/"
+            element={
+              <ProtectedRoute>
+                <KolaPages.PORTFOLIORETURN />
+              </ProtectedRoute>
+            }
+          />
         </Routes>
       </Content>
       <KolaFooter />

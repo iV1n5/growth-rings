@@ -854,3 +854,142 @@ class StockHistoryView(APIView):
                     StockPriceHistory.objects.bulk_create(rows, ignore_conflicts=True)
             except Exception as e:
                 print(f"[StockHistory] Failed to fetch {stock.ticker}: {e}")
+
+
+class PortfolioReturnHistoryView(APIView):
+    """
+    Returns the overall portfolio gross interest percentage over time as a single line.
+    Formula: ((total_market_value - total_net_investment) / total_net_investment) * 100
+    Reuses StockPriceHistory cache from StockHistoryView.
+    """
+
+    def get(self, request):
+        today = date.today()
+        yesterday = today - timedelta(days=1)
+
+        stock_ids = Movement.objects.values_list("stock_id", flat=True).distinct()
+        stocks = Stock.objects.filter(id__in=stock_ids, ticker__isnull=False).exclude(ticker="")
+
+        # Pre-load all movements (including cost data)
+        all_movements = (
+            Movement.objects.filter(stock__in=stocks, action__in=["BUY", "SELL"])
+            .order_by("date")
+            .values("stock_id", "date", "action", "quantity", "unit_value")
+        )
+        movements_by_stock = {}
+        for m in all_movements:
+            movements_by_stock.setdefault(m["stock_id"], []).append(m)
+
+        # Reuse the same refresh logic from StockHistoryView
+        StockHistoryView()._refresh_price_history(stocks, movements_by_stock, yesterday)
+
+        first_date = Movement.objects.filter(stock__in=stocks).aggregate(Min("date"))["date__min"]
+        if not first_date:
+            return Response({"dates": [], "returns": []})
+
+        # Load all cached prices
+        all_prices = (
+            StockPriceHistory.objects.filter(stock__in=stocks, date__gte=first_date)
+            .values("stock_id", "date", "close_price", "currency")
+            .order_by("date")
+        )
+        prices_by_stock = {}
+        for p in all_prices:
+            prices_by_stock.setdefault(p["stock_id"], {})[p["date"]] = (
+                float(p["close_price"]),
+                p["currency"],
+            )
+
+        all_dates = sorted(
+            set(d for prices in prices_by_stock.values() for d in prices.keys())
+        )
+        if not all_dates:
+            return Response({"dates": [], "returns": []})
+
+        # Pre-compute FX rates per stock (current rate, good enough for chart)
+        fx_by_stock = {}
+        for stock in stocks:
+            prices = prices_by_stock.get(stock.id, {})
+            if not prices:
+                fx_by_stock[stock.id] = 1.0
+                continue
+            sample_currency = next(iter(prices.values()))[1]
+            if sample_currency == "EUR":
+                fx_by_stock[stock.id] = 1.0
+            else:
+                rate = stock.get_exchange_rate_to_eur(sample_currency)
+                fx_by_stock[stock.id] = float(rate) if rate else 1.0
+
+        # Build per-stock iterators for movements
+        stock_states = {}
+        for stock in stocks:
+            sid = stock.id
+            stock_states[sid] = {
+                "mov_iter": iter(movements_by_stock.get(sid, [])),
+                "current_mov": None,
+                "shares": 0.0,
+                "total_bought": 0.0,
+                "total_sold": 0.0,
+                "last_price": None,
+            }
+            stock_states[sid]["current_mov"] = next(stock_states[sid]["mov_iter"], None)
+
+        # Pre-fetch current live values (EUR) for the final data point
+        # to match PerformanceView exactly
+        current_values = {}
+        for stock in stocks:
+            cv = stock.current_value
+            if cv is not None:
+                current_values[stock.id] = float(cv)
+
+        returns = []
+        last_date = all_dates[-1] if all_dates else None
+        for d in all_dates:
+            total_market_value = 0.0
+            total_net_investment = 0.0
+            is_last = (d == last_date)
+
+            for stock in stocks:
+                sid = stock.id
+                state = stock_states[sid]
+                fx = fx_by_stock[sid]
+                prices = prices_by_stock.get(sid, {})
+
+                # Apply all movements up to and including d
+                while state["current_mov"] and state["current_mov"]["date"] <= d:
+                    m = state["current_mov"]
+                    qty = float(m["quantity"])
+                    cost = float(m["unit_value"]) * qty
+                    if m["action"] == "BUY":
+                        state["shares"] += qty
+                        state["total_bought"] += cost
+                    else:
+                        state["shares"] -= qty
+                        state["total_sold"] += cost
+                    state["current_mov"] = next(state["mov_iter"], None)
+
+                # Forward-fill price
+                if d in prices:
+                    state["last_price"] = prices[d][0]
+
+                # Only include stocks with remaining shares (matches PerformanceView)
+                if state["shares"] > 0:
+                    if is_last and sid in current_values:
+                        # Use live price for last point to match PerformanceView
+                        total_market_value += state["shares"] * current_values[sid]
+                    elif state["last_price"] is not None:
+                        total_market_value += state["shares"] * state["last_price"] * fx
+
+                    net_inv = (state["total_bought"] - state["total_sold"])
+                    total_net_investment += net_inv
+
+            if total_net_investment > 0:
+                pct = ((total_market_value - total_net_investment) / total_net_investment) * 100
+                returns.append(round(pct, 2))
+            else:
+                returns.append(0.0)
+
+        return Response({
+            "dates": [d.isoformat() for d in all_dates],
+            "returns": returns,
+        })
