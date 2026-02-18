@@ -12,6 +12,7 @@ import StorefrontIcon from "@mui/icons-material/Storefront";
 import DashboardIcon from "@mui/icons-material/Dashboard";
 import SavingsIcon from "@mui/icons-material/Savings";
 import PieChartIcon from "@mui/icons-material/PieChart";
+import TimelineIcon from "@mui/icons-material/Timeline";
 
 const { Sider } = Layout;
 
@@ -51,6 +52,12 @@ const items = [
         icon: <PieChartIcon />,
         permission: "",
         label: <Link to="/etfallocation/">Allocation</Link>,
+      },
+      {
+        key: "stock-history",
+        icon: <TimelineIcon />,
+        permission: "",
+        label: <Link to="/stockhistory/">History</Link>,
       },
     ],
   },

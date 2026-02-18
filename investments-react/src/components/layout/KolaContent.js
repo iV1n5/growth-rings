@@ -182,6 +182,14 @@ export default function KolaContent() {
               </ProtectedRoute>
             }
           />
+          <Route
+            path="/stockhistory/"
+            element={
+              <ProtectedRoute>
+                <KolaPages.STOCKHISTORY />
+              </ProtectedRoute>
+            }
+          />
         </Routes>
       </Content>
       <KolaFooter />

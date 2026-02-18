@@ -8,3 +8,4 @@ export { default as PORTFOLIO } from "./Portfolio";
 export { default as ETFALLOCATION } from "./ETFAllocation";
 export { default as ETFCOUNTRIES } from "./ETFCountries";
 export { default as ETFSECTORS } from "./ETFSectors";
+export { default as STOCKHISTORY } from "./StockHistory";

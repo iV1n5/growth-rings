@@ -146,6 +146,18 @@ class Stock(models.Model):
         return None
 
 
+class StockPriceHistory(models.Model):
+    """Persistent cache for historical daily closing prices fetched from Yahoo Finance."""
+    stock = models.ForeignKey("Stock", on_delete=models.CASCADE, related_name="price_history")
+    date = models.DateField()
+    close_price = models.DecimalField(max_digits=15, decimal_places=4)
+    currency = models.CharField(max_length=10, default="EUR")
+
+    class Meta:
+        unique_together = ("stock", "date")
+        ordering = ["date"]
+
+
 class SavingsAccount(models.Model):
     start_date = models.DateField()
     duration_months = models.IntegerField()

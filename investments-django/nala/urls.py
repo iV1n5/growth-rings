@@ -1,5 +1,5 @@
 from django.urls import path, include
-from .views import PerformanceView, SavingsPerformanceView, PortfolioView, BulkInvestView, ETFAllocationView, SyncETFAllocationsView
+from .views import PerformanceView, SavingsPerformanceView, PortfolioView, BulkInvestView, ETFAllocationView, SyncETFAllocationsView, StockHistoryView
 
 from .routers import router
 
@@ -13,4 +13,5 @@ urlpatterns = [
     path("api/bulk-invest/", BulkInvestView.as_view(), name="bulk-invest"),
     path("api/etf-allocation/", ETFAllocationView.as_view(), name="etf-allocation"),
     path("api/sync-etf-allocations/", SyncETFAllocationsView.as_view(), name="sync-etf-allocations"),
+    path("api/stock-history/", StockHistoryView.as_view(), name="stock-history"),
 ]

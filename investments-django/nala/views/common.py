@@ -6,7 +6,9 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
 from decimal import Decimal
-from ..models import Movement, Stock, SavingsAccount, TradingPlatform, ETFCountryAllocation, ETFSectorAllocation
+import yfinance as yf
+from datetime import date, timedelta
+from ..models import Movement, Stock, SavingsAccount, TradingPlatform, ETFCountryAllocation, ETFSectorAllocation, StockPriceHistory
 from ..serializers import MovementSerializer
 
 
@@ -696,3 +698,159 @@ class SyncETFAllocationsView(APIView):
             {"synced": results, "errors": errors},
             status=status.HTTP_200_OK,
         )
+
+
+class StockHistoryView(APIView):
+    """
+    Returns a stacked-area-chart-ready time series of portfolio value per stock.
+    Historical prices are persisted in StockPriceHistory (fetched once, kept forever).
+    Only missing dates (up to yesterday) are fetched from Yahoo Finance on each request.
+    """
+
+    def get(self, request):
+        today = date.today()
+        yesterday = today - timedelta(days=1)
+
+        # All stocks that have at least one movement
+        stock_ids = Movement.objects.values_list("stock_id", flat=True).distinct()
+        stocks = Stock.objects.filter(id__in=stock_ids, ticker__isnull=False).exclude(ticker="")
+
+        # Pre-load all movements grouped by stock
+        all_movements = (
+            Movement.objects.filter(stock__in=stocks, action__in=["BUY", "SELL"])
+            .order_by("date")
+            .values("stock_id", "date", "action", "quantity")
+        )
+        movements_by_stock = {}
+        for m in all_movements:
+            movements_by_stock.setdefault(m["stock_id"], []).append(m)
+
+        # Ensure price history is up to date for each stock
+        self._refresh_price_history(stocks, movements_by_stock, yesterday)
+
+        # Determine the global date range (first movement → today)
+        first_date = Movement.objects.filter(stock__in=stocks).aggregate(Min("date"))["date__min"]
+        if not first_date:
+            return Response({"dates": [], "series": []})
+
+        # Build the full date list (only trading-day gaps filled via ffill below)
+        all_prices = (
+            StockPriceHistory.objects.filter(stock__in=stocks, date__gte=first_date)
+            .values("stock_id", "date", "close_price", "currency")
+            .order_by("date")
+        )
+
+        # Group prices by stock
+        prices_by_stock = {}
+        for p in all_prices:
+            prices_by_stock.setdefault(p["stock_id"], {})[p["date"]] = (
+                float(p["close_price"]),
+                p["currency"],
+            )
+
+        # Collect all unique dates across all stocks
+        all_dates = sorted(
+            set(d for prices in prices_by_stock.values() for d in prices.keys())
+        )
+
+        if not all_dates:
+            return Response({"dates": [], "series": []})
+
+        series = []
+        for stock in stocks:
+            sid = stock.id
+            stock_movements = movements_by_stock.get(sid, [])
+            prices = prices_by_stock.get(sid, {})
+            if not prices:
+                continue
+
+            # Get exchange rate once per stock (current rate — good enough for a chart)
+            sample_currency = next(iter(prices.values()))[1]
+            if sample_currency == "EUR":
+                fx = 1.0
+            else:
+                rate = stock.get_exchange_rate_to_eur(sample_currency)
+                fx = float(rate) if rate else 1.0
+
+            # Build running share count
+            mov_iter = iter(stock_movements)
+            current_mov = next(mov_iter, None)
+            shares = 0.0
+            last_price = None
+            data = []
+
+            for d in all_dates:
+                # Apply all movements up to and including d
+                while current_mov and current_mov["date"] <= d:
+                    qty = float(current_mov["quantity"])
+                    if current_mov["action"] == "BUY":
+                        shares += qty
+                    else:
+                        shares -= qty
+                    current_mov = next(mov_iter, None)
+
+                # Forward-fill price (last known price on non-trading days)
+                if d in prices:
+                    last_price = prices[d][0]
+
+                if shares > 0 and last_price is not None:
+                    data.append(round(shares * last_price * fx, 2))
+                else:
+                    data.append(0.0)
+
+            series.append({
+                "id": sid,
+                "name": stock.name or stock.ticker,
+                "data": data,
+            })
+
+        return Response({
+            "dates": [d.isoformat() for d in all_dates],
+            "series": series,
+        })
+
+    def _refresh_price_history(self, stocks, movements_by_stock, yesterday):
+        """Fetch and persist any missing price history for each stock."""
+        for stock in stocks:
+            sid = stock.id
+            stock_movements = movements_by_stock.get(sid, [])
+            if not stock_movements:
+                continue
+
+            first_mov_date = stock_movements[0]["date"]
+
+            # Find latest date already cached
+            latest = (
+                StockPriceHistory.objects.filter(stock=stock)
+                .order_by("-date")
+                .values_list("date", flat=True)
+                .first()
+            )
+
+            if latest and latest >= yesterday:
+                continue  # Already up to date
+
+            fetch_from = (latest + timedelta(days=1)) if latest else first_mov_date
+
+            if fetch_from > yesterday:
+                continue
+
+            try:
+                ticker = yf.Ticker(stock.ticker)
+                hist = ticker.history(start=fetch_from.isoformat(), end=(yesterday + timedelta(days=1)).isoformat())
+                currency = ticker.info.get("currency", "EUR")
+
+                rows = []
+                for ts, row in hist.iterrows():
+                    row_date = ts.date()
+                    rows.append(StockPriceHistory(
+                        stock=stock,
+                        date=row_date,
+                        close_price=round(float(row["Close"]), 4),
+                        currency=currency,
+                    ))
+
+                if rows:
+                    StockPriceHistory.objects.bulk_create(rows, ignore_conflicts=True)
+            except Exception as e:
+                print(f"[StockHistory] Failed to fetch {stock.ticker}: {e}")
