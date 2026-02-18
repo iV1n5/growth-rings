@@ -1,7 +1,14 @@
 import React, { useState, useCallback, useEffect } from "react";
 import axiosService from "../../helpers/axios";
-import { Spin, Segmented } from "antd";
+import { Spin, Segmented, Select } from "antd";
 import { LineChart } from "@mui/x-charts";
+
+const COLORS = [
+  "#2196f3", "#e91e63", "#4caf50", "#ff9800", "#9c27b0",
+  "#00bcd4", "#ff5722", "#3f51b5", "#8bc34a", "#ffc107",
+  "#795548", "#607d8b", "#009688", "#cddc39", "#f44336",
+  "#673ab7", "#03a9f4", "#ffeb3b", "#9e9e9e", "#ff4081",
+];
 
 const RANGES = [
   { label: "1M", months: 1 },
@@ -17,6 +24,7 @@ export default function StockHistory() {
   const [allSeries, setAllSeries] = useState([]);
   const [loading, setLoading] = useState(false);
   const [range, setRange] = useState("1Y");
+  const [selectedStocks, setSelectedStocks] = useState(null); // null = all selected
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -35,8 +43,20 @@ export default function StockHistory() {
     fetchData();
   }, [fetchData]);
 
-  // Sort series by last value (largest first)
+  // Initialize selectedStocks to all when data first loads
+  useEffect(() => {
+    if (allSeries.length > 0 && selectedStocks === null) {
+      setSelectedStocks(allSeries.map((s) => s.id));
+    }
+  }, [allSeries, selectedStocks]);
+
+  // Assign a fixed color to each stock based on its original position
+  const colorMap = {};
+  allSeries.forEach((s, i) => { colorMap[s.id] = COLORS[i % COLORS.length]; });
+
+  // Filter by selected stocks, then sort by last value (largest first)
   const sortedSeries = [...allSeries]
+    .filter((s) => selectedStocks === null || selectedStocks.includes(s.id))
     .sort((a, b) => (b.data[b.data.length - 1] || 0) - (a.data[a.data.length - 1] || 0));
 
   // Filter dates/data by selected range
@@ -63,7 +83,7 @@ export default function StockHistory() {
   return (
     <div>
       <h1>Portfolio History</h1>
-      <div style={{ marginBottom: 16, display: "flex", alignItems: "center", gap: 16 }}>
+      <div style={{ marginBottom: 8, display: "flex", alignItems: "center", gap: 16 }}>
         <Segmented
           options={RANGES.map((r) => r.label)}
           value={range}
@@ -78,6 +98,18 @@ export default function StockHistory() {
           </span>
         )}
       </div>
+      <div style={{ marginBottom: 16 }}>
+        <Select
+          mode="multiple"
+          allowClear
+          placeholder="All stocks"
+          value={selectedStocks}
+          onChange={(vals) => setSelectedStocks(vals.length > 0 ? vals : null)}
+          style={{ width: "100%" }}
+          options={allSeries.map((s) => ({ label: s.name, value: s.id }))}
+          maxTagCount="responsive"
+        />
+      </div>
       <Spin spinning={loading}>
         {dates.length > 0 && series.length > 0 ? (
           <LineChart
@@ -89,6 +121,7 @@ export default function StockHistory() {
               stack: "total",
               area: true,
               showMark: false,
+              color: colorMap[s.id],
             }))}
             xAxis={[{
               data: dates,
