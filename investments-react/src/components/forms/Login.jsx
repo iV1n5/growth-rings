@@ -1,4 +1,5 @@
 import React from "react";
+import { useNavigate } from "react-router-dom";
 import { useAuthLogin } from "../../hooks/authContext";
 import { useLocaleUpdate } from "../../hooks/localeContext";
 import { Button, Form, Input, message } from "antd";
@@ -33,6 +34,7 @@ function LoginForm() {
   const [errorMessage, contextHolder] = message.useMessage();
 
   const login = useAuthLogin();
+  const navigate = useNavigate();
 
   const saveLocale = useLocaleUpdate();
 
@@ -55,6 +57,7 @@ function LoginForm() {
       .then(() => {
         const savedAuth = JSON.parse(localStorage.getItem("auth"));
         saveLocale(savedAuth.user.language);
+        navigate("/portfolioreturn/");
       })
       .catch((err) => {
         if (err.response && err.response.status && err.response.status !== 200)
