@@ -615,8 +615,13 @@ class ETFAllocationView(APIView):
             reverse=True,
         )
 
+        # Find the most recent ETF sync time
+        last_sync = Stock.objects.filter(
+            stock_type__in=["ETF", "STOCK"], last_etf_sync__isnull=False
+        ).order_by("-last_etf_sync").values_list("last_etf_sync", flat=True).first()
+
         return Response(
-            {"countries": countries, "sectors": sectors, "continents": continents},
+            {"countries": countries, "sectors": sectors, "continents": continents, "last_sync": last_sync},
             status=status.HTTP_200_OK,
         )
 

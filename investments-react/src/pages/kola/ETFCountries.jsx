@@ -5,6 +5,9 @@ import { createStringSorter, createNumberSorter } from "../../utils";
 import { Button, message, Select } from "antd";
 import SyncIcon from "@mui/icons-material/Sync";
 import dayjs from "dayjs";
+import relativeTime from "dayjs/plugin/relativeTime";
+
+dayjs.extend(relativeTime);
 
 const API_ENDPOINTS = {
   list: "nala/api/etf-country-allocations/",
@@ -142,6 +145,11 @@ export default function ETFCountries() {
           Sync
         </Button>
       </div>
+      {(() => {
+        const synced = stocks.filter((s) => s.last_etf_sync).map((s) => s.last_etf_sync);
+        const latest = synced.length ? synced.sort().reverse()[0] : null;
+        return latest ? <p style={{ color: "#888", fontSize: 12, marginTop: -8 }}>Last sync {dayjs(latest).fromNow()}</p> : null;
+      })()}
       <div style={{ display: "inline-block" }}>
         <EditableTable
           columns={columns}

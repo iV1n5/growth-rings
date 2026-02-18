@@ -37,7 +37,7 @@ const formatNumber = (value, decimals = 2) => {
 export default function Performance() {
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [byPlatform, setByPlatform] = useState(true);
+  const [byPlatform, setByPlatform] = useState(false);
   const { formatMoney } = usePrivacy();
 
   const fetchData = useCallback(async () => {
@@ -463,6 +463,7 @@ export default function Performance() {
       align: "right",
       fixed: "right",
       sorter: createNumberSorter("total_value_neat"),
+      defaultSortOrder: "descend",
       showSorterTooltip: false,
       render: (value) => value ? <Text type={value > 0 ? "success" : value < 0 ? "danger" : undefined}>{formatMoney(value, 2)}</Text> : "",
     },

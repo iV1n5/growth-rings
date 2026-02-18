@@ -1,6 +1,10 @@
 import React, { useState, useCallback, useEffect } from "react";
 import axiosService from "../../helpers/axios";
 import { Table, Spin } from "antd";
+import dayjs from "dayjs";
+import relativeTime from "dayjs/plugin/relativeTime";
+
+dayjs.extend(relativeTime);
 
 const formatNumber = (value, decimals = 2) => {
   if (!value && value !== 0) return "";
@@ -21,6 +25,7 @@ export default function ETFAllocation() {
   const [countries, setCountries] = useState([]);
   const [continents, setContinents] = useState([]);
   const [sectors, setSectors] = useState([]);
+  const [lastSync, setLastSync] = useState(null);
   const [loading, setLoading] = useState(false);
 
   const fetchData = useCallback(async () => {
@@ -30,6 +35,7 @@ export default function ETFAllocation() {
       setCountries(response.data.countries || []);
       setContinents(response.data.continents || []);
       setSectors(response.data.sectors || []);
+      setLastSync(response.data.last_sync || null);
     } catch (error) {
       console.error("Failed to fetch data:", error);
     } finally {
@@ -106,6 +112,11 @@ export default function ETFAllocation() {
   return (
     <div>
       <h1>ETF Allocation</h1>
+      {lastSync && (
+        <p style={{ color: "#888", fontSize: 12, marginTop: -8 }}>
+          Last sync {dayjs(lastSync).fromNow()}
+        </p>
+      )}
       <Spin spinning={loading}>
         <div style={{ display: "flex", gap: 48, flexWrap: "wrap" }}>
           <div>
