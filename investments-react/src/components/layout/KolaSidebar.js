@@ -83,7 +83,7 @@ const items = [
       },
       {
         key: "savings-performance",
-        icon: <TrendingUpIcon />,
+        icon: <PercentIcon />,
         permission: "",
         label: <Link to="savingsperformance">Performance</Link>,
       },
