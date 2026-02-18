@@ -67,6 +67,12 @@ const items = [
         permission: "",
         label: <Link to="/portfolioreturn/">Return</Link>,
       },
+      {
+        key: "portfolio-gross",
+        icon: <ShowChartIcon />,
+        permission: "",
+        label: <Link to="/portfoliogross/">Gross Interest</Link>,
+      },
     ],
   },
   {

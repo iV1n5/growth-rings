@@ -198,6 +198,14 @@ export default function KolaContent() {
               </ProtectedRoute>
             }
           />
+          <Route
+            path="/portfoliogross/"
+            element={
+              <ProtectedRoute>
+                <KolaPages.PORTFOLIOGROSS />
+              </ProtectedRoute>
+            }
+          />
         </Routes>
       </Content>
       <KolaFooter />

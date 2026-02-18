@@ -1,1 +1,1 @@
-from .common import PerformanceView, SavingsPerformanceView, PortfolioView, BulkInvestView, ETFAllocationView, SyncETFAllocationsView, StockHistoryView, PortfolioReturnHistoryView
+from .common import PerformanceView, SavingsPerformanceView, PortfolioView, BulkInvestView, ETFAllocationView, SyncETFAllocationsView, StockHistoryView, PortfolioReturnHistoryView, PortfolioGrossHistoryView
