@@ -29,13 +29,13 @@ const items = [
     key: "stocks",
     icon: <StorefrontIcon />,
     permission: "",
-    label: "Stocks",
+    label: "Market",
     children: [
       {
         key: "stocks-list",
         icon: <MenuIcon />,
         permission: "",
-        label: <Link to="stocks">Stocks</Link>,
+        label: <Link to="stocks">Assets</Link>,
       },
       {
         key: "stocks-movements",

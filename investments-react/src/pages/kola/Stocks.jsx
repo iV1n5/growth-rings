@@ -5,7 +5,7 @@ import axiosService from "../../helpers/axios";
 import { createStringSorter, createNumberSorter } from "../../utils";
 import { usePrivacy } from "../../hooks/privacyContext";
 import ToolTipIcon from "../../components/layout/ToolTipIcon";
-import { Button } from "antd";
+import { Button, Switch, Tooltip } from "antd";
 import PublicIcon from "@mui/icons-material/Public";
 import CategoryIcon from "@mui/icons-material/Category";
 
@@ -19,6 +19,7 @@ const API_ENDPOINTS = {
 export default function Stocks() {
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [showSavingPlan, setShowSavingPlan] = useState(false);
   const { formatMoney } = usePrivacy();
 
   const fetchData = useCallback(async () => {
@@ -49,7 +50,7 @@ export default function Stocks() {
       key: "stock_type",
       inputType: "select",
       required: true,
-      width: "6em",
+      width: "8em",
       align: "center",
       options: [
         { value: "STOCK", label: "Stock" },
@@ -100,10 +101,17 @@ export default function Stocks() {
       key: "description",
       inputType: "input",
       required: false,
-      // width: "40em",
       align: "left",
       sorter: createStringSorter("description"),
       showSorterTooltip: false,
+      ellipsis: true,
+      render: (text) => (
+        <Tooltip title={text} placement="topLeft" overlayStyle={{ maxWidth: 600 }}>
+          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", display: "block" }}>
+            {text}
+          </span>
+        </Tooltip>
+      ),
     },
     // {
     //   title: "Country",
@@ -155,29 +163,40 @@ export default function Stocks() {
     },
   ];
 
-  const summaryRows = useMemo(() => [{
+  const visibleColumns = showSavingPlan
+    ? columns
+    : columns.filter((c) => c.key !== "template_value" && c.key !== "template_pct");
+
+  const summaryRows = useMemo(() => showSavingPlan ? [{
     label: "Total",
     columns: ["template_value", "template_pct"],
     data: {
       template_value: templateTotal ? formatMoney(templateTotal, 2) : "",
       template_pct: "100.0 %",
     },
-  }], [templateTotal, formatMoney]);
+  }] : [], [templateTotal, formatMoney, showSavingPlan]);
 
   return (
     <div>
-      <h1>Stocks</h1>
-      <div style={{ marginBottom: 16, display: "flex", gap: 8 }}>
+      <h1>Assets</h1>
+      <div style={{ marginBottom: 16, display: "flex", gap: 8, alignItems: "center" }}>
         <Link to="/etfcountries/">
           <Button icon={<PublicIcon sx={{ fontSize: 16 }} />}>Countries</Button>
         </Link>
         <Link to="/etfsectors/">
           <Button icon={<CategoryIcon sx={{ fontSize: 16 }} />}>Sectors</Button>
         </Link>
+        <Switch
+          checked={showSavingPlan}
+          onChange={setShowSavingPlan}
+          size="small"
+          style={{ marginLeft: 16 }}
+        />
+        <span style={{ fontSize: 13, color: "#888" }}>Saving Plan</span>
       </div>
       <div style={{ display: "inline-block" }}>
       <EditableTable
-        columns={columns}
+        columns={visibleColumns}
         apiEndpoints={{
           list: API_ENDPOINTS.list,
           create: API_ENDPOINTS.create,
@@ -195,7 +214,7 @@ export default function Stocks() {
         }}
         pagination={false}
         showSearchBar={true}
-        showSummary={true}
+        showSummary={showSavingPlan}
         summaryRows={summaryRows}
         summaryLabelColumnIndex={4}
       />
