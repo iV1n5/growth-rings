@@ -344,11 +344,11 @@ export default function Movements() {
           <Button
             key="invest"
             type="primary"
-            icon={<PlaylistAddIcon fontSize="small" />}
+            icon={<PlaylistAddIcon sx={{ fontSize: 12 }} />}
             loading={investing}
             onClick={handleInvest}
           >
-            Invest
+            Add
           </Button>,
         ]}
       >
