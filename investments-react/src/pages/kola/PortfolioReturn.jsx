@@ -63,7 +63,7 @@ export default function PortfolioReturn() {
 
   return (
     <div>
-      <h1>Portfolio Return</h1>
+      <h1>Assets Interest %</h1>
       <div style={{ marginBottom: 16, display: "flex", alignItems: "center", gap: 16 }}>
         <Segmented
           options={RANGES.map((r) => r.label)}
