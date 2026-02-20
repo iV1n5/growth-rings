@@ -7,7 +7,7 @@ import {
   createDateSorter,
 } from "../../utils";
 import dayjs from "dayjs";
-import { message, Button, Modal, Table, InputNumber, DatePicker } from "antd";
+import { message, Button, Modal, Table, InputNumber, DatePicker, Segmented } from "antd";
 import PlaylistAddIcon from "@mui/icons-material/PlaylistAdd";
 import { usePrivacy } from "../../hooks/privacyContext";
 
@@ -25,6 +25,7 @@ export default function Movements() {
   const [stocks, setStocks] = useState([]);
   const [platforms, setPlatforms] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [virtualFilter, setVirtualFilter] = useState("all");
 
   // Invest modal state
   const [investModalVisible, setInvestModalVisible] = useState(false);
@@ -265,11 +266,20 @@ export default function Movements() {
 
       inputType: "number",
       required: false,
-      width: "10em",
+      width: "6em",
       align: "right",
       sorter: createNumberSorter("fee"),
       showSorterTooltip: false,
       render: (value) => (value ? formatMoney(value, 2) : ""),
+    },
+    {
+      title: "Sim.",
+      dataIndex: "virtual",
+      key: "virtual",
+      inputType: "switch",
+      required: false,
+      width: "5em",
+      align: "center",
     },
   ];
 
@@ -297,6 +307,12 @@ export default function Movements() {
     return savedRecord;
   }, []);
 
+  const filteredData = useMemo(() => {
+    if (virtualFilter === "virtual") return data.filter((r) => r.virtual);
+    if (virtualFilter === "real") return data.filter((r) => !r.virtual);
+    return data;
+  }, [data, virtualFilter]);
+
   return (
     <div>
       <h1>Movements</h1>
@@ -309,7 +325,7 @@ export default function Movements() {
           update: API_ENDPOINTS.update,
           delete: API_ENDPOINTS.delete,
         }}
-        initialData={data}
+        initialData={filteredData}
         onDataChange={setData}
         loading={loading}
         showActions={true}
@@ -325,6 +341,18 @@ export default function Movements() {
             icon={<PlaylistAddIcon sx={{ fontSize: 16 }} />}
             onClick={openInvestModal}
             style={{ width: "2em" }}
+          />
+        }
+        extraHeaderRight={
+          <Segmented
+            // size="small"
+            value={virtualFilter}
+            onChange={setVirtualFilter}
+            options={[
+              { label: "All", value: "all" },
+              { label: "Real", value: "real" },
+              { label: "Virtual", value: "virtual" },
+            ]}
           />
         }
         pagination={true}

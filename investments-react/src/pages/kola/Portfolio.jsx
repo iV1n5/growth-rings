@@ -2,7 +2,7 @@ import React, { useState, useMemo, useCallback, useEffect } from "react";
 import { EditableTable } from "../../components/tables";
 import axiosService from "../../helpers/axios";
 import { createStringSorter, createNumberSorter } from "../../utils";
-import { Tag, Typography, Tooltip } from "antd";
+import { Tag, Typography, Tooltip, Switch } from "antd";
 import { usePrivacy } from "../../hooks/privacyContext";
 
 const { Text } = Typography;
@@ -38,19 +38,22 @@ const formatNumber = (value, decimals = 2) => {
 export default function Portfolio() {
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [includeVirtual, setIncludeVirtual] = useState(false);
   const { formatMoney } = usePrivacy();
 
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await axiosService.get(API_ENDPOINTS.list);
+      const response = await axiosService.get(API_ENDPOINTS.list, {
+        params: { include_virtual: includeVirtual },
+      });
       setData(response.data);
     } catch (error) {
       console.error("Failed to fetch data:", error);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [includeVirtual]);
 
   useEffect(() => {
     fetchData();
@@ -211,6 +214,14 @@ export default function Portfolio() {
   return (
     <div>
       <h1>Portfolio</h1>
+      <div style={{ marginBottom: 16 }}>
+        <Switch
+          checked={includeVirtual}
+          onChange={(checked) => setIncludeVirtual(checked)}
+          size="small"
+        />{" "}
+        <span style={{ fontSize: 13, color: "#888" }}>Include Virtuals</span>
+      </div>
       {distribution.length > 0 && (
         <div style={{ marginBottom: 24, width: "55em" }}>
           <div style={{ display: "flex", borderRadius: 6, overflow: "hidden", height: 24 }}>

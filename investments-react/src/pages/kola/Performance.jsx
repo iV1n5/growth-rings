@@ -38,6 +38,7 @@ export default function Performance() {
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(false);
   const [byPlatform, setByPlatform] = useState(false);
+  const [includeVirtual, setIncludeVirtual] = useState(false);
   const { formatMoney } = usePrivacy();
 
   const fetchData = useCallback(async () => {
@@ -45,7 +46,7 @@ export default function Performance() {
 
     try {
       const response = await axiosService.get(API_ENDPOINTS.list, {
-        params: { by_platform: byPlatform },
+        params: { by_platform: byPlatform, include_virtual: includeVirtual },
       });
       setData(response.data);
     } catch (error) {
@@ -53,11 +54,11 @@ export default function Performance() {
     } finally {
       setLoading(false);
     }
-  }, [byPlatform]);
+  }, [byPlatform, includeVirtual]);
 
   useEffect(() => {
     fetchData();
-  }, [fetchData, byPlatform]);
+  }, [fetchData]);
 
   const totalCurrentValueNeat = useMemo(
     () => data.reduce((acc, record) => acc + (record.current_value_neat || 0), 0),
@@ -525,12 +526,23 @@ export default function Performance() {
   return (
     <div>
       <h1>Performance</h1>
-      <div style={{ marginBottom: 16 }}>
-        <Switch
-          checked={byPlatform}
-          onChange={(checked) => setByPlatform(checked)}
-        />{" "}
-        Trading Platforms
+      <div style={{ marginBottom: 16, display: "flex", gap: 24, alignItems: "center" }}>
+        <span>
+          <Switch
+            checked={byPlatform}
+            onChange={(checked) => setByPlatform(checked)}
+            size="small"
+          />{" "}
+          <span style={{ fontSize: 13, color: "#888" }}>Trading Platforms</span>
+        </span>
+        <span>
+          <Switch
+            checked={includeVirtual}
+            onChange={(checked) => setIncludeVirtual(checked)}
+            size="small"
+          />{" "}
+          <span style={{ fontSize: 13, color: "#888" }}>Include Virtuals</span>
+        </span>
       </div>
       {distribution.length > 0 && (
         <div style={{ marginBottom: 24 }}>

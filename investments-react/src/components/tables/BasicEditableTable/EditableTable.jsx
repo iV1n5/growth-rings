@@ -9,6 +9,7 @@ import debounce from "lodash.debounce";
 import {
   Table,
   Checkbox,
+  Switch,
   Form,
   Button,
   Space,
@@ -63,6 +64,7 @@ const EditableTable = ({
   onSaveSuccess = null,
   onDeleteSuccess = null,
   extraHeaderButtons = null,
+  extraHeaderRight = null,
   ...tableProps
 }) => {
   const paginationConfig = pagination
@@ -467,7 +469,8 @@ const EditableTable = ({
           children: enhanceCheckboxColumns(col.children), // Recursively process children
         };
       }
-      if (col.inputType === "checkbox") {
+      if (col.inputType === "checkbox" || col.inputType === "switch") {
+        const isSwitch = col.inputType === "switch";
         return {
           ...col,
           width: col.width || col.sorter ? "4em" : "2.5em",
@@ -480,12 +483,17 @@ const EditableTable = ({
           render:
             col.render ||
             ((_, record) => {
-              // Don't render checkbox for summary row
               if (record.key === "summary-row") {
                 return null;
               }
 
-              return (
+              return isSwitch ? (
+                <Switch
+                  checked={record[col.dataIndex]}
+                  disabled
+                  size="small"
+                />
+              ) : (
                 <Checkbox
                   checked={record[col.dataIndex]}
                   disabled
@@ -621,7 +629,8 @@ const EditableTable = ({
           )}
           {extraHeaderButtons}
         </div>
-        <div>
+        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          {extraHeaderRight}
           {showSearchBar && (
             <Input
               placeholder={"Search..."}

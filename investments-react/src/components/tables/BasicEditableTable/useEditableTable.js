@@ -132,7 +132,7 @@ export const useEditableTable = ({
       }
     }
     
-    if (column.inputType === 'checkbox' && formData[column.dataIndex] !== undefined) {
+    if ((column.inputType === 'checkbox' || column.inputType === 'switch') && formData[column.dataIndex] !== undefined) {
       // Ensure boolean value for API
       transformedData[column.dataIndex] = Boolean(formData[column.dataIndex]);
     }
@@ -177,7 +177,7 @@ export const useEditableTable = ({
             }
           }
         }
-        if (column.inputType === 'checkbox' && record[column.dataIndex] !== undefined) {
+        if ((column.inputType === 'checkbox' || column.inputType === 'switch') && record[column.dataIndex] !== undefined) {
           // Ensure boolean value for form
           transformedRecord[column.dataIndex] = Boolean(record[column.dataIndex]);
         }
@@ -211,7 +211,7 @@ export const useEditableTable = ({
           formValues[column.dataIndex] = idValue;
         }
       }
-      if (column.inputType === 'checkbox') {
+      if ((column.inputType === 'checkbox' || column.inputType === 'switch')) {
         formValues[column.dataIndex] = Boolean(record[column.dataIndex]);
       }
     });

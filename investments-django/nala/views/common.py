@@ -16,14 +16,19 @@ class PerformanceView(APIView):
     def get(self, request):
         # Get the by_platform parameter (defaults to True)
         by_platform = request.query_params.get("by_platform", "true").lower() == "true"
+        include_virtual = request.query_params.get("include_virtual", "false").lower() == "true"
+
+        base_movements = Movement.objects.all()
+        if not include_virtual:
+            base_movements = base_movements.filter(virtual=False)
 
         # Get all stocks that have movements
         if by_platform:
-            stocks_with_movements = Movement.objects.values(
+            stocks_with_movements = base_movements.values(
                 "stock", "trading_platform"
             ).distinct()
         else:
-            stocks_with_movements = Movement.objects.values("stock").distinct()
+            stocks_with_movements = base_movements.values("stock").distinct()
 
         performance_data = []
 
@@ -39,11 +44,11 @@ class PerformanceView(APIView):
 
             # Filter movements for this stock (and platform if applicable)
             if by_platform:
-                movements = Movement.objects.filter(
+                movements = base_movements.filter(
                     stock_id=stock_id, trading_platform_id=platform_id
                 )
             else:
-                movements = Movement.objects.filter(stock_id=stock_id)
+                movements = base_movements.filter(stock_id=stock_id)
 
             # Calculate sum_bought (sum of quantity * unit_value where action=BUY)
             buy_movements = movements.filter(action="BUY")
@@ -306,11 +311,17 @@ class SavingsPerformanceView(APIView):
 
 class PortfolioView(APIView):
     def get(self, request):
+        include_virtual = request.query_params.get("include_virtual", "false").lower() == "true"
+
+        base_movements = Movement.objects.all()
+        if not include_virtual:
+            base_movements = base_movements.filter(virtual=False)
+
         portfolio_data = []
         today = timezone.now().date()
 
         # --- Stocks (aggregated across platforms) ---
-        stocks_with_movements = Movement.objects.values("stock").distinct()
+        stocks_with_movements = base_movements.values("stock").distinct()
 
         for item in stocks_with_movements:
             stock_id = item["stock"]
@@ -319,7 +330,7 @@ class PortfolioView(APIView):
             except Stock.DoesNotExist:
                 continue
 
-            movements = Movement.objects.filter(stock_id=stock_id)
+            movements = base_movements.filter(stock_id=stock_id)
 
             buy_movements = movements.filter(action="BUY")
             sell_movements = movements.filter(action="SELL")
@@ -521,111 +532,129 @@ class BulkInvestView(APIView):
         return Response(response_data, status=status.HTTP_201_CREATED)
 
 
+def _compute_allocation(exclude_virtual=True):
+    """Compute weighted country/sector/continent allocation across portfolio."""
+    from nala.country_data import get_country_code, get_continent
+
+    all_stocks = Stock.objects.filter(stock_type__in=["ETF", "STOCK"])
+    stock_values = {}  # stock_id -> (stock, net_value)
+
+    for stock in all_stocks:
+        movements = Movement.objects.filter(stock=stock)
+        if exclude_virtual:
+            movements = movements.filter(virtual=False)
+
+        buy_movements = movements.filter(action="BUY")
+        sell_movements = movements.filter(action="SELL")
+
+        quantity_bought = buy_movements.aggregate(
+            total=Coalesce(Sum("quantity"), Value(0, output_field=DecimalField()))
+        )["total"]
+        quantity_sold = sell_movements.aggregate(
+            total=Coalesce(Sum("quantity"), Value(0, output_field=DecimalField()))
+        )["total"]
+
+        remaining_quantity = quantity_bought - quantity_sold
+        if remaining_quantity <= 0:
+            continue
+
+        current_unit_value = stock.current_value
+        if not current_unit_value:
+            continue
+
+        current_value = remaining_quantity * current_unit_value
+        stock_values[stock.id] = (stock, float(current_value))
+
+    total_value = sum(v for _, v in stock_values.values())
+    if total_value <= 0:
+        return [], [], []
+
+    country_weighted = {}
+    sector_weighted = {}
+
+    for stock_id, (stock, net_value) in stock_values.items():
+        weight = net_value / total_value
+
+        if stock.stock_type == "ETF":
+            for alloc in stock.country_allocations.all():
+                country_weighted[alloc.country] = (
+                    country_weighted.get(alloc.country, 0)
+                    + float(alloc.percentage) * weight
+                )
+            for alloc in stock.sector_allocations.all():
+                sector_weighted[alloc.sector] = (
+                    sector_weighted.get(alloc.sector, 0)
+                    + float(alloc.percentage) * weight
+                )
+        else:
+            if not stock.country or not stock.sector:
+                stock.fetch_country_sector()
+
+            if stock.country:
+                country_weighted[stock.country] = (
+                    country_weighted.get(stock.country, 0) + 100.0 * weight
+                )
+            if stock.sector:
+                sector_weighted[stock.sector] = (
+                    sector_weighted.get(stock.sector, 0) + 100.0 * weight
+                )
+
+    countries = sorted(
+        [
+            {
+                "country": k,
+                "percentage": round(v, 2),
+                "code": get_country_code(k),
+            }
+            for k, v in country_weighted.items()
+        ],
+        key=lambda x: x["percentage"],
+        reverse=True,
+    )
+    sectors = sorted(
+        [{"sector": k, "percentage": round(v, 2)} for k, v in sector_weighted.items()],
+        key=lambda x: x["percentage"],
+        reverse=True,
+    )
+
+    continent_weighted = {}
+    for k, v in country_weighted.items():
+        continent = get_continent(k) or "Other"
+        continent_weighted[continent] = continent_weighted.get(continent, 0) + v
+    continents = sorted(
+        [{"continent": k, "percentage": round(v, 2)} for k, v in continent_weighted.items()],
+        key=lambda x: x["percentage"],
+        reverse=True,
+    )
+
+    return countries, sectors, continents
+
+
 class ETFAllocationView(APIView):
     def get(self, request):
-        from ..country_data import get_country_code, get_continent
+        countries, sectors, continents = _compute_allocation(exclude_virtual=True)
 
-        all_stocks = Stock.objects.filter(stock_type__in=["ETF", "STOCK"])
-        stock_values = {}  # stock_id -> (stock, net_value)
-
-        for stock in all_stocks:
-            movements = Movement.objects.filter(stock=stock)
-
-            buy_movements = movements.filter(action="BUY")
-            sell_movements = movements.filter(action="SELL")
-
-            quantity_bought = buy_movements.aggregate(
-                total=Coalesce(Sum("quantity"), Value(0, output_field=DecimalField()))
-            )["total"]
-            quantity_sold = sell_movements.aggregate(
-                total=Coalesce(Sum("quantity"), Value(0, output_field=DecimalField()))
-            )["total"]
-
-            remaining_quantity = quantity_bought - quantity_sold
-            if remaining_quantity <= 0:
-                continue
-
-            current_unit_value = stock.current_value
-            if not current_unit_value:
-                continue
-
-            current_value = remaining_quantity * current_unit_value
-            stock_values[stock.id] = (stock, float(current_value))
-
-        total_value = sum(v for _, v in stock_values.values())
-        if total_value <= 0:
-            return Response({"countries": [], "sectors": [], "continents": []}, status=status.HTTP_200_OK)
-
-        country_weighted = {}
-        sector_weighted = {}
-
-        for stock_id, (stock, net_value) in stock_values.items():
-            weight = net_value / total_value
-
-            if stock.stock_type == "ETF":
-                # ETFs: use allocation tables (weighted breakdown)
-                for alloc in stock.country_allocations.all():
-                    country_weighted[alloc.country] = (
-                        country_weighted.get(alloc.country, 0)
-                        + float(alloc.percentage) * weight
-                    )
-                for alloc in stock.sector_allocations.all():
-                    sector_weighted[alloc.sector] = (
-                        sector_weighted.get(alloc.sector, 0)
-                        + float(alloc.percentage) * weight
-                    )
-            else:
-                # Individual stocks: auto-fetch country/sector if missing
-                if not stock.country or not stock.sector:
-                    stock.fetch_country_sector()
-
-                if stock.country:
-                    country_weighted[stock.country] = (
-                        country_weighted.get(stock.country, 0) + 100.0 * weight
-                    )
-                if stock.sector:
-                    sector_weighted[stock.sector] = (
-                        sector_weighted.get(stock.sector, 0) + 100.0 * weight
-                    )
-
-        countries = sorted(
-            [
-                {
-                    "country": k,
-                    "percentage": round(v, 2),
-                    "code": get_country_code(k),
-                }
-                for k, v in country_weighted.items()
-            ],
-            key=lambda x: x["percentage"],
-            reverse=True,
-        )
-        sectors = sorted(
-            [{"sector": k, "percentage": round(v, 2)} for k, v in sector_weighted.items()],
-            key=lambda x: x["percentage"],
-            reverse=True,
-        )
-
-        # Aggregate by continent
-        continent_weighted = {}
-        for k, v in country_weighted.items():
-            continent = get_continent(k) or "Other"
-            continent_weighted[continent] = continent_weighted.get(continent, 0) + v
-        continents = sorted(
-            [{"continent": k, "percentage": round(v, 2)} for k, v in continent_weighted.items()],
-            key=lambda x: x["percentage"],
-            reverse=True,
-        )
-
-        # Find the most recent ETF sync time
         last_sync = Stock.objects.filter(
             stock_type__in=["ETF", "STOCK"], last_etf_sync__isnull=False
         ).order_by("-last_etf_sync").values_list("last_etf_sync", flat=True).first()
 
-        return Response(
-            {"countries": countries, "sectors": sectors, "continents": continents, "last_sync": last_sync},
-            status=status.HTTP_200_OK,
-        )
+        result = {
+            "countries": countries,
+            "sectors": sectors,
+            "continents": continents,
+            "last_sync": last_sync,
+        }
+
+        # Include simulation data only when virtual movements exist
+        has_virtual = Movement.objects.filter(virtual=True).exists()
+        if has_virtual:
+            sim_countries, sim_sectors, sim_continents = _compute_allocation(exclude_virtual=False)
+            result["sim_countries"] = sim_countries
+            result["sim_sectors"] = sim_sectors
+            result["sim_continents"] = sim_continents
+            result["has_virtual"] = True
+
+        return Response(result, status=status.HTTP_200_OK)
 
 
 class SyncETFAllocationsView(APIView):
@@ -711,13 +740,13 @@ class StockHistoryView(APIView):
         today = date.today()
         yesterday = today - timedelta(days=1)
 
-        # All stocks that have at least one movement
-        stock_ids = Movement.objects.values_list("stock_id", flat=True).distinct()
+        # All stocks that have at least one non-virtual movement
+        stock_ids = Movement.objects.filter(virtual=False).values_list("stock_id", flat=True).distinct()
         stocks = Stock.objects.filter(id__in=stock_ids, ticker__isnull=False).exclude(ticker="")
 
-        # Pre-load all movements grouped by stock
+        # Pre-load all non-virtual movements grouped by stock
         all_movements = (
-            Movement.objects.filter(stock__in=stocks, action__in=["BUY", "SELL"])
+            Movement.objects.filter(stock__in=stocks, action__in=["BUY", "SELL"], virtual=False)
             .order_by("date")
             .values("stock_id", "date", "action", "quantity")
         )
@@ -729,7 +758,7 @@ class StockHistoryView(APIView):
         self._refresh_price_history(stocks, movements_by_stock, yesterday)
 
         # Determine the global date range (first movement → today)
-        first_date = Movement.objects.filter(stock__in=stocks).aggregate(Min("date"))["date__min"]
+        first_date = Movement.objects.filter(stock__in=stocks, virtual=False).aggregate(Min("date"))["date__min"]
         if not first_date:
             return Response({"dates": [], "series": []})
 
@@ -865,7 +894,7 @@ def _compute_portfolio_history(stocks):
     yesterday = today - timedelta(days=1)
 
     all_movements = (
-        Movement.objects.filter(stock__in=stocks, action__in=["BUY", "SELL"])
+        Movement.objects.filter(stock__in=stocks, action__in=["BUY", "SELL"], virtual=False)
         .order_by("date")
         .values("stock_id", "date", "action", "quantity", "unit_value")
     )
@@ -875,7 +904,7 @@ def _compute_portfolio_history(stocks):
 
     StockHistoryView()._refresh_price_history(stocks, movements_by_stock, yesterday)
 
-    first_date = Movement.objects.filter(stock__in=stocks).aggregate(Min("date"))["date__min"]
+    first_date = Movement.objects.filter(stock__in=stocks, virtual=False).aggregate(Min("date"))["date__min"]
     if not first_date:
         return [], [], []
 
@@ -980,7 +1009,7 @@ class PortfolioReturnHistoryView(APIView):
     """
 
     def get(self, request):
-        stock_ids = Movement.objects.values_list("stock_id", flat=True).distinct()
+        stock_ids = Movement.objects.filter(virtual=False).values_list("stock_id", flat=True).distinct()
         stocks = Stock.objects.filter(id__in=stock_ids, ticker__isnull=False).exclude(ticker="")
 
         all_dates, market_values, net_investments = _compute_portfolio_history(stocks)
@@ -1008,7 +1037,7 @@ class PortfolioGrossHistoryView(APIView):
     """
 
     def get(self, request):
-        stock_ids = Movement.objects.values_list("stock_id", flat=True).distinct()
+        stock_ids = Movement.objects.filter(virtual=False).values_list("stock_id", flat=True).distinct()
         stocks = Stock.objects.filter(id__in=stock_ids, ticker__isnull=False).exclude(ticker="")
 
         all_dates, market_values, net_investments = _compute_portfolio_history(stocks)

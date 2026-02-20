@@ -1,5 +1,5 @@
 import React, { forwardRef } from "react";
-import { Input, Select, Checkbox, DatePicker } from "antd";
+import { Input, Select, Checkbox, Switch, DatePicker } from "antd";
 import dayjs from "dayjs";
 
 const FormInput = forwardRef(
@@ -387,6 +387,26 @@ const FormInput = forwardRef(
             }}
             onFocus={handleFocus}
             placeholder="1-53"
+          />
+        );
+
+      case "switch":
+        return (
+          <Switch
+            {...commonProps}
+            size="small"
+            checked={props.value}
+            onChange={(checked) => {
+              if (props.onChange) {
+                props.onChange(checked);
+              }
+              if (onFieldChange && record && form) {
+                const updates = onFieldChange(checked, record, form);
+                if (updates && Object.keys(updates).length > 0) {
+                  form.setFieldsValue(updates);
+                }
+              }
+            }}
           />
         );
 

@@ -22,10 +22,33 @@ const countryCodeToFlag = (code) => {
   );
 };
 
+// Merge real and simulated data by key field
+const mergeWithSim = (real, sim, keyField) => {
+  const simMap = {};
+  (sim || []).forEach((item) => { simMap[item[keyField]] = item.percentage; });
+  // Start with all real entries
+  const merged = real.map((item) => ({
+    ...item,
+    sim_percentage: simMap[item[keyField]] ?? null,
+  }));
+  // Add entries only in sim (new from virtual movements)
+  const realKeys = new Set(real.map((item) => item[keyField]));
+  (sim || []).forEach((item) => {
+    if (!realKeys.has(item[keyField])) {
+      merged.push({ ...item, percentage: 0, sim_percentage: item.percentage });
+    }
+  });
+  return merged;
+};
+
 export default function ETFAllocation() {
   const [countries, setCountries] = useState([]);
   const [continents, setContinents] = useState([]);
   const [sectors, setSectors] = useState([]);
+  const [simCountries, setSimCountries] = useState(null);
+  const [simContinents, setSimContinents] = useState(null);
+  const [simSectors, setSimSectors] = useState(null);
+  const [hasVirtual, setHasVirtual] = useState(false);
   const [stocks, setStocks] = useState([]);
   const [sources, setSources] = useState([]);
   const [lastSync, setLastSync] = useState(null);
@@ -46,6 +69,10 @@ export default function ETFAllocation() {
       setContinents(allocationRes.data.continents || []);
       setSectors(allocationRes.data.sectors || []);
       setLastSync(allocationRes.data.last_sync || null);
+      setHasVirtual(!!allocationRes.data.has_virtual);
+      setSimCountries(allocationRes.data.sim_countries || null);
+      setSimContinents(allocationRes.data.sim_continents || null);
+      setSimSectors(allocationRes.data.sim_sectors || null);
       setStocks(stocksRes.data.filter((s) => s.stock_type === "ETF"));
       setSources(sourcesRes.data);
     } catch (error) {
@@ -80,6 +107,15 @@ export default function ETFAllocation() {
     fetchData();
   }, [fetchData]);
 
+  const simCol = {
+    title: "Sim %",
+    dataIndex: "sim_percentage",
+    key: "sim_percentage",
+    width: "5em",
+    align: "right",
+    render: (value) => (value != null ? formatNumber(value, 2) + " %" : ""),
+  };
+
   const countryColumns = [
     {
       title: "Country",
@@ -95,13 +131,14 @@ export default function ETFAllocation() {
       ),
     },
     {
-      title: "Weighted %",
+      title: hasVirtual ? "Real %" : "Weighted %",
       dataIndex: "percentage",
       key: "percentage",
-      width: "8em",
+      width: "5em",
       align: "right",
       render: (value) => (value ? formatNumber(value, 2) + " %" : ""),
     },
+    ...(hasVirtual ? [simCol] : []),
   ];
 
   const continentColumns = [
@@ -113,13 +150,14 @@ export default function ETFAllocation() {
       align: "left",
     },
     {
-      title: "Weighted %",
+      title: hasVirtual ? "Real %" : "Weighted %",
       dataIndex: "percentage",
       key: "percentage",
-      width: "8em",
+      width: "6em",
       align: "right",
       render: (value) => (value ? formatNumber(value, 2) + " %" : ""),
     },
+    ...(hasVirtual ? [simCol] : []),
   ];
 
   const sectorColumns = [
@@ -131,14 +169,19 @@ export default function ETFAllocation() {
       align: "left",
     },
     {
-      title: "Weighted %",
+      title: hasVirtual ? "Real %" : "Weighted %",
       dataIndex: "percentage",
       key: "percentage",
-      width: "8em",
+      width: "6em",
       align: "right",
       render: (value) => (value ? formatNumber(value, 2) + " %" : ""),
     },
+    ...(hasVirtual ? [simCol] : []),
   ];
+
+  const countryData = hasVirtual ? mergeWithSim(countries, simCountries, "country") : countries;
+  const continentData = hasVirtual ? mergeWithSim(continents, simContinents, "continent") : continents;
+  const sectorData = hasVirtual ? mergeWithSim(sectors, simSectors, "sector") : sectors;
 
   return (
     <div>
@@ -179,7 +222,7 @@ export default function ETFAllocation() {
           <div>
             <h3>Countries</h3>
             <Table
-              dataSource={countries}
+              dataSource={countryData}
               columns={countryColumns}
               rowKey="country"
               size="small"
@@ -189,7 +232,7 @@ export default function ETFAllocation() {
           <div>
             <h3>Continents</h3>
             <Table
-              dataSource={continents}
+              dataSource={continentData}
               columns={continentColumns}
               rowKey="continent"
               size="small"
@@ -199,7 +242,7 @@ export default function ETFAllocation() {
           <div>
             <h3>Sectors</h3>
             <Table
-              dataSource={sectors}
+              dataSource={sectorData}
               columns={sectorColumns}
               rowKey="sector"
               size="small"

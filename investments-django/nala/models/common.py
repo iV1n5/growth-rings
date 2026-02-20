@@ -199,3 +199,4 @@ class Movement(models.Model):
     fee = models.DecimalField(
         max_digits=15, decimal_places=2, blank=True, null=True
     )  # +
+    virtual = models.BooleanField(default=False)

@@ -46,7 +46,7 @@
   border-top-right-radius: var(--border-radius) !important;
 }
 
-.checkbox-column-title {
+/* .checkbox-column-title {
   writing-mode: vertical-rl;
   transform: rotate(180deg);
   font-size: 0.7em !important;
@@ -54,7 +54,7 @@
   align-items: center;
   justify-content: flex-end;
   
-}
+} */
 .raw-material-column-title {
   writing-mode: horizontal-tb !important;
   transform: none !important;
