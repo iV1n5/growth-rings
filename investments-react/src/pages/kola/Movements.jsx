@@ -58,6 +58,11 @@ export default function Movements() {
     fetchData();
   }, [fetchData]);
 
+  const tradeRepublicId = useMemo(
+    () => platforms.find((p) => p.name === "Trade Republic")?.id,
+    [platforms],
+  );
+
   const openInvestModal = () => {
     const withTemplate = stocks.filter((s) => s.template_value);
     setTemplateStocks(withTemplate);
@@ -157,8 +162,9 @@ export default function Movements() {
       dataIndex: "date",
       key: "date",
       inputType: "datepicker",
+      defaultValue: () => dayjs().format("YYYY-MM-DD"),
       required: true,
-      width: "10em",
+      width: "12em",
       align: "center",
       sorter: createDateSorter("date"),
       defaultSortOrder: "descend",
@@ -173,6 +179,7 @@ export default function Movements() {
       required: true,
       width: "10em",
       align: "center",
+      defaultValue: "BUY",
       options: [
         { value: "BUY", label: "BUY" },
         { value: "SELL", label: "SELL" },
@@ -202,6 +209,7 @@ export default function Movements() {
       dataIndex: "trading_platform",
       key: "trading_platform",
       inputType: "select",
+      defaultValue: tradeRepublicId,
       required: true,
       width: "15em",
       align: "left",
@@ -224,13 +232,19 @@ export default function Movements() {
       sorter: createNumberSorter("quantity"),
       showSorterTooltip: false,
       render: (value) => (value ? Number(value).toFixed(6) : ""),
+      onFieldChange: (val, _record, form) => {
+        const uv = form.getFieldValue("unit_value");
+        const v = form.getFieldValue("value");
+        if (val && uv) return { value: Number((val * uv).toFixed(2)) };
+        if (val && v) return { unit_value: Number((v / val).toFixed(6)) };
+        return {};
+      },
     },
     {
       title: "Unit Value",
       dataIndex: "unit_value",
       key: "unit_value",
       suffix: "€",
-
       inputType: "number",
       required: false,
       width: "10em",
@@ -238,6 +252,13 @@ export default function Movements() {
       sorter: createNumberSorter("unit_value"),
       showSorterTooltip: false,
       render: (value) => (value ? formatMoney(value, 3) : ""),
+      onFieldChange: (val, _record, form) => {
+        const qty = form.getFieldValue("quantity");
+        const v = form.getFieldValue("value");
+        if (val && v) return { quantity: Number((v / val).toFixed(6)) };
+        if (val && qty) return { value: Number((qty * val).toFixed(2)) };
+        return {};
+      },
     },
     {
       title: "Value",
@@ -257,13 +278,20 @@ export default function Movements() {
             : value;
         return calculatedValue ? formatMoney(calculatedValue, 2) : "";
       },
+      onFieldChange: (val, _record, form) => {
+        const qty = form.getFieldValue("quantity");
+        const uv = form.getFieldValue("unit_value");
+        if (val && uv) return { quantity: Number((val / uv).toFixed(6)) };
+        if (val && qty) return { unit_value: Number((val / qty).toFixed(6)) };
+        return {};
+      },
     },
     {
       title: "Fee",
       dataIndex: "fee",
       key: "fee",
       suffix: "€",
-
+      defaultValue: 0,
       inputType: "number",
       required: false,
       width: "6em",

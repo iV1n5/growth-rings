@@ -864,7 +864,13 @@ export const useEditableTable = ({
 
     await save(editingKey);
     
-    const newData = [{ key: -1 }, ...data];
+    const defaults = {};
+    columns.forEach(column => {
+      if (column.defaultValue !== undefined) {
+        defaults[column.dataIndex] = typeof column.defaultValue === 'function' ? column.defaultValue() : column.defaultValue;
+      }
+    });
+    const newData = [{ key: -1, ...defaults }, ...data];
     form.resetFields();
     setFormErrors({});
     setData(newData);

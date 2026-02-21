@@ -306,7 +306,8 @@ const FormInput = forwardRef(
           <Input
             {...commonProps}
             onKeyDown={onKeyDown}
-            onFocus={handleFocus} // ADD THIS LINE
+            onFocus={handleFocus}
+            onChange={handleInputChange}
           />
         );
 
