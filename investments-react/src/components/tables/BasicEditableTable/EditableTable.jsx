@@ -630,7 +630,6 @@ const EditableTable = ({
           {extraHeaderButtons}
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          {extraHeaderRight}
           {showSearchBar && (
             <Input
               placeholder={"Search..."}
@@ -642,6 +641,7 @@ const EditableTable = ({
               style={{ width: "16em" }}
             />
           )}
+          {extraHeaderRight}
         </div>
 
         {/* Right side - Add button */}
