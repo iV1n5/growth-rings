@@ -80,7 +80,7 @@ export default function KolaContent() {
       <Content
         ref={contentRef}
         style={{
-          padding: "24px",
+          padding: "4px 24px 24px 24px",
           margin: 0,
           minHeight: 280,
           background: colorBgContainer,
