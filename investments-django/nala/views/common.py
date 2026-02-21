@@ -220,6 +220,24 @@ class PerformanceView(APIView):
                 }
             )
 
+        # Add sparkline data from StockPriceHistory
+        tickers = set(d.get("stock_ticker") for d in performance_data if d.get("stock_ticker"))
+        if tickers:
+            sparkline_map = {}
+            for ticker in tickers:
+                prices = list(
+                    StockPriceHistory.objects.filter(stock__ticker=ticker)
+                    .order_by("date")
+                    .values_list("close_price", flat=True)
+                )
+                if len(prices) > 60:
+                    step = len(prices) / 60
+                    prices = [prices[int(i * step)] for i in range(60)] + [prices[-1]]
+                sparkline_map[ticker] = [float(p) for p in prices]
+
+            for d in performance_data:
+                d["sparkline"] = sparkline_map.get(d.get("stock_ticker"), [])
+
         return Response(performance_data, status=status.HTTP_200_OK)
 
 

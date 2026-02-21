@@ -10,6 +10,7 @@ import {
 } from "../../utils";
 import dayjs from "dayjs";
 import { Switch, Tag, Tooltip, Typography } from "antd";
+import { SparkLineChart } from "@mui/x-charts";
 import { usePrivacy } from "../../hooks/privacyContext";
 
 const { Text } = Typography;
@@ -326,6 +327,30 @@ export default function Performance() {
       sorter: createNumberSorter("current_unit_value"),
       showSorterTooltip: false,
       render: (value) => (value ? formatMoney(value, 3) : ""),
+    },
+    {
+      title: "Trend",
+      dataIndex: "sparkline",
+      key: "sparkline",
+      width: "8em",
+      align: "center",
+      render: (value) => {
+        if (!value || value.length < 2) return "";
+        const color = value[value.length - 1] >= value[0] ? "#3f8600" : "#cf1322";
+        return (
+          <SparkLineChart
+            data={value}
+            height={30}
+            width={100}
+            showTooltip
+            showHighlight
+            sx={{
+              "& .MuiLineElement-root": { stroke: color },
+              "& .MuiHighlightElement-root": { fill: color },
+            }}
+          />
+        );
+      },
     },
     {
       title: <div>Gross<br />Interest %</div>,
