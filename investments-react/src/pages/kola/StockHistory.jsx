@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useEffect } from "react";
 import axiosService from "../../helpers/axios";
-import { Spin, Segmented, Select } from "antd";
+import { Spin, Segmented } from "antd";
 import { LineChart } from "@mui/x-charts";
 
 const COLORS = [
@@ -25,6 +25,7 @@ export default function StockHistory() {
   const [loading, setLoading] = useState(false);
   const [range, setRange] = useState("1Y");
   const [selectedStocks, setSelectedStocks] = useState(null); // null = all selected
+  const [highlightedId, setHighlightedId] = useState(null);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -98,20 +99,9 @@ export default function StockHistory() {
           </span>
         )}
       </div>
-      <div style={{ marginBottom: 16 }}>
-        <Select
-          mode="multiple"
-          allowClear
-          placeholder="All stocks"
-          value={selectedStocks}
-          onChange={(vals) => setSelectedStocks(vals.length > 0 ? vals : null)}
-          style={{ width: "100%" }}
-          options={allSeries.map((s) => ({ label: s.name, value: s.id }))}
-          maxTagCount="responsive"
-        />
-      </div>
       <Spin spinning={loading}>
         {dates.length > 0 && series.length > 0 ? (
+          <>
           <LineChart
             height={480}
             series={series.map((s) => ({
@@ -122,6 +112,7 @@ export default function StockHistory() {
               area: true,
               showMark: false,
               color: colorMap[s.id],
+              highlightScope: { highlight: "series", fade: "global" },
               valueFormatter: (v) => v != null ? `€ ${v.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "",
             }))}
             xAxis={[{
@@ -141,6 +132,10 @@ export default function StockHistory() {
             }]}
             yAxis={[{ width: 80, valueFormatter: (v) => `€ ${v.toLocaleString("it-IT")}` }]}
             tooltip={{ trigger: "axis" }}
+            highlightedItem={highlightedId ? { seriesId: highlightedId } : null}
+            onHighlightChange={(item) => setHighlightedId(item?.seriesId || null)}
+            legend={{ hidden: true }}
+            slotProps={{ legend: { hidden: true } }}
             sx={{
               "& .MuiAreaElement-root": {
                 fillOpacity: 0.3,
@@ -148,8 +143,48 @@ export default function StockHistory() {
               "& .MuiLineElement-root": {
                 strokeWidth: 2,
               },
+              "& .MuiChartsLegend-root": {
+                display: "none",
+              },
             }}
           />
+          <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 8 }}>
+            {allSeries.map((s) => {
+              const isActive = selectedStocks === null || selectedStocks.includes(s.id);
+              const isHighlighted = highlightedId === String(s.id);
+              return (
+                <div
+                  key={s.id}
+                  onClick={() => {
+                    setSelectedStocks((prev) => {
+                      const current = prev === null ? allSeries.map((x) => x.id) : prev;
+                      if (current.includes(s.id)) {
+                        const next = current.filter((id) => id !== s.id);
+                        return next.length > 0 ? next : current;
+                      }
+                      return [...current, s.id];
+                    });
+                  }}
+                  onMouseEnter={() => isActive ? setHighlightedId(String(s.id)) : null}
+                  onMouseLeave={() => setHighlightedId(null)}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 4,
+                    cursor: "pointer",
+                    opacity: !isActive ? 0.3 : 1,
+                    textDecoration: isHighlighted ? "underline" : "none",
+                    fontSize: 13,
+                    userSelect: "none",
+                  }}
+                >
+                  <div style={{ width: 12, height: 12, borderRadius: 2, backgroundColor: colorMap[s.id] }} />
+                  {s.name}
+                </div>
+              );
+            })}
+          </div>
+          </>
         ) : (
           !loading && (
             <p style={{ color: "#888" }}>
