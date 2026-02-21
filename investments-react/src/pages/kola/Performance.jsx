@@ -344,6 +344,7 @@ export default function Performance() {
             width={100}
             showTooltip
             showHighlight
+            valueFormatter={(v) => `€ ${v.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
             sx={{
               "& .MuiLineElement-root": { stroke: color },
               "& .MuiHighlightElement-root": { fill: color },

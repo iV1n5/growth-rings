@@ -218,10 +218,10 @@ const KolaSidebar = () => {
       >
         <Link to="/">
           <img
-            src={"/investments-logo.png"}
+            src={"/investments-logo-painting.png"}
             alt="Logo"
             style={{
-              height: "164px",
+              height: "172px",
               display: "block",
               marginLeft: "auto",
               marginRight: "auto",

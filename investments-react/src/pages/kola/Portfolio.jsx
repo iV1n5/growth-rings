@@ -253,7 +253,7 @@ export default function Portfolio() {
         <span style={{ fontSize: 13, color: "#888" }}>Include Virtuals</span>
       </div>
       {distribution.length > 0 && (
-        <div style={{ marginBottom: 24, width: "55em" }}>
+        <div style={{ marginBottom: 24, width: "69em" }}>
           <div style={{ display: "flex", borderRadius: 6, overflow: "hidden", height: 24 }}>
             {distribution.map((item) => (
               <Tooltip
