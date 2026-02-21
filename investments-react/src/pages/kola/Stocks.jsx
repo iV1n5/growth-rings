@@ -5,9 +5,15 @@ import axiosService from "../../helpers/axios";
 import { createStringSorter, createNumberSorter } from "../../utils";
 import { usePrivacy } from "../../hooks/privacyContext";
 import ToolTipIcon from "../../components/layout/ToolTipIcon";
-import { Button, Switch, Tooltip } from "antd";
+import { Button, Switch, Tag, Tooltip } from "antd";
 import PublicIcon from "@mui/icons-material/Public";
 import CategoryIcon from "@mui/icons-material/Category";
+
+const TAG_COLORS = {
+  STOCK: "#f5222d",
+  ETF: "#52c41a",
+  ETC: "#faad14",
+};
 
 const API_ENDPOINTS = {
   list: "nala/api/stocks/",
@@ -59,6 +65,11 @@ export default function Stocks() {
       ],
       sorter: createStringSorter("stock_type"),
       showSorterTooltip: false,
+      render: (value) => {
+        if (!value) return "";
+        const color = TAG_COLORS[value] || "#8c8c8c";
+        return <Tag color={color}>{value}</Tag>;
+      },
     },
     {
       title: "Name",

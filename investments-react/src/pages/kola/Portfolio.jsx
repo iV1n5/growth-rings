@@ -27,6 +27,13 @@ const GROUP_COLORS = {
   Savings: "#722ed1",
 };
 
+const TAG_COLORS = {
+  STOCK: "#f5222d",
+  ETF: "#52c41a",
+  ETC: "#faad14",
+  SAVINGS: "#722ed1",
+};
+
 const formatNumber = (value, decimals = 2) => {
   if (!value && value !== 0) return "";
   return Number(value).toLocaleString("it-IT", {
@@ -141,8 +148,7 @@ export default function Portfolio() {
       showSorterTooltip: false,
       render: (value) => {
         if (!value) return "";
-        const group = TYPE_GROUPS[value] || value;
-        const color = GROUP_COLORS[group] || "#8c8c8c";
+        const color = TAG_COLORS[value] || "#8c8c8c";
         return <Tag color={color}>{value}</Tag>;
       },
     },

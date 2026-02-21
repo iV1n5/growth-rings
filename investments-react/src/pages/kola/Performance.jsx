@@ -9,10 +9,17 @@ import {
   createDateSorter,
 } from "../../utils";
 import dayjs from "dayjs";
-import { Switch, Tooltip, Typography } from "antd";
+import { Switch, Tag, Tooltip, Typography } from "antd";
 import { usePrivacy } from "../../hooks/privacyContext";
 
 const { Text } = Typography;
+
+const TAG_COLORS = {
+  STOCK: "#f5222d",
+  ETF: "#52c41a",
+  ETC: "#faad14",
+  SAVINGS: "#722ed1",
+};
 
 const STOCK_COLORS = [
   "#52c41a", "#1677ff", "#faad14", "#722ed1", "#eb2f96",
@@ -225,6 +232,11 @@ export default function Performance() {
       align: "center",
       sorter: createStringSorter("stock_type"),
       showSorterTooltip: false,
+      render: (value) => {
+        if (!value) return "";
+        const color = TAG_COLORS[value] || "#8c8c8c";
+        return <Tag color={color}>{value}</Tag>;
+      },
     },
     {
       title: "Platform",
