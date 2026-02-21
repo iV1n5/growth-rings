@@ -28,10 +28,10 @@ const GROUP_COLORS = {
 };
 
 const TAG_COLORS = {
-  STOCK: "#f5222d",
-  ETF: "#52c41a",
-  ETC: "#faad14",
-  SAVINGS: "#722ed1",
+  STOCK: "red",
+  ETF: "green",
+  ETC: "gold",
+  SAVINGS: "purple",
 };
 
 const formatNumber = (value, decimals = 2) => {

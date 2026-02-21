@@ -16,10 +16,10 @@ import { usePrivacy } from "../../hooks/privacyContext";
 const { Text } = Typography;
 
 const TAG_COLORS = {
-  STOCK: "#f5222d",
-  ETF: "#52c41a",
-  ETC: "#faad14",
-  SAVINGS: "#722ed1",
+  STOCK: "red",
+  ETF: "green",
+  ETC: "gold",
+  SAVINGS: "purple",
 };
 
 const STOCK_COLORS = [

@@ -7,7 +7,7 @@ import {
   createDateSorter,
 } from "../../utils";
 import dayjs from "dayjs";
-import { message, Button, Modal, Table, InputNumber, DatePicker, Segmented } from "antd";
+import { message, Button, Modal, Table, InputNumber, DatePicker, Segmented, Tag } from "antd";
 import PlaylistAddIcon from "@mui/icons-material/PlaylistAdd";
 import { usePrivacy } from "../../hooks/privacyContext";
 
@@ -181,12 +181,17 @@ export default function Movements() {
       align: "center",
       defaultValue: "BUY",
       options: [
-        { value: "BUY", label: "BUY" },
-        { value: "SELL", label: "SELL" },
-        { value: "DIVIDEND", label: "DIVIDEND" },
+        { value: "BUY", label: "Buy" },
+        { value: "SELL", label: "Sell" },
+        { value: "DIVIDEND", label: "Dividend" },
       ],
       sorter: createStringSorter("action"),
       showSorterTooltip: false,
+      render: (value) => {
+        if (!value) return "";
+        const colors = { BUY: "purple", SELL: "blue", DIVIDEND: "green" };
+        return <Tag color={colors[value] || "default"}>{value.charAt(0) + value.slice(1).toLowerCase()}</Tag>;
+      },
     },
     {
       title: "Stock",
@@ -194,7 +199,7 @@ export default function Movements() {
       key: "stock",
       inputType: "select",
       required: true,
-      width: "10em",
+      width: "8em",
       align: "left",
       options: stocks.map((stock) => ({
         value: stock.id,
@@ -211,7 +216,7 @@ export default function Movements() {
       inputType: "select",
       defaultValue: tradeRepublicId,
       required: true,
-      width: "15em",
+      width: "11em",
       align: "left",
       options: platforms.map((platform) => ({
         value: platform.id,

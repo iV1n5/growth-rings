@@ -10,9 +10,9 @@ import PublicIcon from "@mui/icons-material/Public";
 import CategoryIcon from "@mui/icons-material/Category";
 
 const TAG_COLORS = {
-  STOCK: "#f5222d",
-  ETF: "#52c41a",
-  ETC: "#faad14",
+  STOCK: "red",
+  ETF: "green",
+  ETC: "gold",
 };
 
 const API_ENDPOINTS = {
