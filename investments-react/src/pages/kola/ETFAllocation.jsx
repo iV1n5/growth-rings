@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useEffect } from "react";
 import axiosService from "../../helpers/axios";
-import { Table, Spin, Button, Select, message } from "antd";
+import { Table, Spin, Button, Select, Switch, Tooltip, message } from "antd";
 import SyncIcon from "@mui/icons-material/Sync";
 import dayjs from "dayjs";
 import relativeTime from "dayjs/plugin/relativeTime";
@@ -22,20 +22,67 @@ const countryCodeToFlag = (code) => {
   );
 };
 
+const tooltipTable = (items, columns) => (
+  <table style={{ fontSize: 12, borderCollapse: "collapse", width: "100%" }}>
+    <thead>
+      <tr style={{ borderBottom: "1px solid rgba(255,255,255,0.3)" }}>
+        {columns.map((col, i) => (
+          <th key={i} style={{ textAlign: col.align || "left", padding: "2px 6px", fontWeight: 500 }}>
+            {col.title}
+          </th>
+        ))}
+      </tr>
+    </thead>
+    <tbody>
+      {items.map((item, i) => (
+        <tr key={i}>
+          {columns.map((col, j) => (
+            <td key={j} style={{ textAlign: col.align || "left", padding: "2px 6px", whiteSpace: "nowrap" }}>
+              {col.render(item)}
+            </td>
+          ))}
+        </tr>
+      ))}
+    </tbody>
+  </table>
+);
+
+const stockTooltip = (items) =>
+  tooltipTable(items, [
+    { title: "Asset", render: (s) => s.name },
+    { title: "Portfolio", align: "right", render: (s) => formatNumber(s.weight, 1) + " %" },
+    { title: "Alloc.", align: "right", render: (s) => formatNumber(s.percentage, 2) + " %" },
+  ]);
+
+const countryTooltip = (items) =>
+  tooltipTable(items, [
+    { title: "Country", render: (c) => c.name },
+    { title: "Weighted", align: "right", render: (c) => formatNumber(c.percentage, 2) + " %" },
+  ]);
+
+const withTooltip = (text, content) => (
+  <Tooltip title={content}>
+    <span style={{ cursor: "help", borderBottom: "1px dotted #999" }}>{text}</span>
+  </Tooltip>
+);
+
 // Merge real and simulated data by key field
-const mergeWithSim = (real, sim, keyField) => {
+const mergeWithSim = (real, sim, keyField, detailField = "stocks") => {
   const simMap = {};
-  (sim || []).forEach((item) => { simMap[item[keyField]] = item.percentage; });
+  (sim || []).forEach((item) => {
+    simMap[item[keyField]] = { percentage: item.percentage, details: item[detailField] };
+  });
   // Start with all real entries
   const merged = real.map((item) => ({
     ...item,
-    sim_percentage: simMap[item[keyField]] ?? null,
+    sim_percentage: simMap[item[keyField]]?.percentage ?? null,
+    sim_details: simMap[item[keyField]]?.details ?? null,
   }));
   // Add entries only in sim (new from virtual movements)
   const realKeys = new Set(real.map((item) => item[keyField]));
   (sim || []).forEach((item) => {
     if (!realKeys.has(item[keyField])) {
-      merged.push({ ...item, percentage: 0, sim_percentage: item.percentage });
+      merged.push({ ...item, percentage: 0, sim_percentage: item.percentage, sim_details: item[detailField] });
     }
   });
   return merged;
@@ -54,6 +101,7 @@ export default function ETFAllocation() {
   const [lastSync, setLastSync] = useState(null);
   const [loading, setLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [showSim, setShowSim] = useState(false);
   const [syncStockId, setSyncStockId] = useState(null);
   const [syncSource, setSyncSource] = useState("justetf");
 
@@ -113,7 +161,15 @@ export default function ETFAllocation() {
     key: "sim_percentage",
     width: "6em",
     align: "right",
-    render: (value) => (value != null ? formatNumber(value, 2) + " %" : ""),
+    render: (value, record) => {
+      if (value == null) return "";
+      const text = formatNumber(value, 2) + " %";
+      if (!record.sim_details || record.sim_details.length === 0) return text;
+      const content = record.sim_details[0]?.weight != null
+        ? stockTooltip(record.sim_details)
+        : countryTooltip(record.sim_details);
+      return withTooltip(text, content);
+    },
   };
 
   const countryColumns = [
@@ -131,14 +187,19 @@ export default function ETFAllocation() {
       ),
     },
     {
-      title: hasVirtual ? "Real %" : "Weighted %",
+      title: showSim ? "Real %" : "%",
       dataIndex: "percentage",
       key: "percentage",
       width: "5em",
       align: "right",
-      render: (value) => (value ? formatNumber(value, 2) + " %" : ""),
+      render: (value, record) => {
+        if (!value) return "";
+        const text = formatNumber(value, 2) + " %";
+        if (!record.stocks || record.stocks.length === 0) return text;
+        return withTooltip(text, stockTooltip(record.stocks));
+      },
     },
-    ...(hasVirtual ? [simCol] : []),
+    ...(showSim ? [simCol] : []),
   ];
 
   const continentColumns = [
@@ -150,14 +211,19 @@ export default function ETFAllocation() {
       align: "left",
     },
     {
-      title: hasVirtual ? "Real %" : "Weighted %",
+      title: showSim ? "Real %" : "%",
       dataIndex: "percentage",
       key: "percentage",
       width: "6em",
       align: "right",
-      render: (value) => (value ? formatNumber(value, 2) + " %" : ""),
+      render: (value, record) => {
+        if (!value) return "";
+        const text = formatNumber(value, 2) + " %";
+        if (!record.countries || record.countries.length === 0) return text;
+        return withTooltip(text, countryTooltip(record.countries));
+      },
     },
-    ...(hasVirtual ? [simCol] : []),
+    ...(showSim ? [simCol] : []),
   ];
 
   const sectorColumns = [
@@ -169,19 +235,24 @@ export default function ETFAllocation() {
       align: "left",
     },
     {
-      title: hasVirtual ? "Real %" : "Weighted %",
+      title: showSim ? "Real %" : "%",
       dataIndex: "percentage",
       key: "percentage",
       width: "6em",
       align: "right",
-      render: (value) => (value ? formatNumber(value, 2) + " %" : ""),
+      render: (value, record) => {
+        if (!value) return "";
+        const text = formatNumber(value, 2) + " %";
+        if (!record.stocks || record.stocks.length === 0) return text;
+        return withTooltip(text, stockTooltip(record.stocks));
+      },
     },
-    ...(hasVirtual ? [simCol] : []),
+    ...(showSim ? [simCol] : []),
   ];
 
-  const countryData = hasVirtual ? mergeWithSim(countries, simCountries, "country") : countries;
-  const continentData = hasVirtual ? mergeWithSim(continents, simContinents, "continent") : continents;
-  const sectorData = hasVirtual ? mergeWithSim(sectors, simSectors, "sector") : sectors;
+  const countryData = showSim ? mergeWithSim(countries, simCountries, "country") : countries;
+  const continentData = showSim ? mergeWithSim(continents, simContinents, "continent", "countries") : continents;
+  const sectorData = showSim ? mergeWithSim(sectors, simSectors, "sector") : sectors;
 
   return (
     <div>
@@ -212,6 +283,16 @@ export default function ETFAllocation() {
           Sync
         </Button>
       </div>
+      {hasVirtual && (
+        <div style={{ marginBottom: 16, display: "flex", alignItems: "center", gap: 8 }}>
+          <Switch
+            checked={showSim}
+            onChange={(checked) => setShowSim(checked)}
+            size="small"
+          />
+          <span style={{ fontSize: 13, color: "#888" }}>Compare with virtual</span>
+        </div>
+      )}
       {lastSync && (
         <p style={{ color: "#888", fontSize: 12, marginTop: -8 }}>
           Last sync {dayjs(lastSync).fromNow()}

@@ -570,22 +570,37 @@ def _compute_allocation(exclude_virtual=True):
         return [], [], []
 
     country_weighted = {}
+    country_stocks = {}  # country -> [{name, value, percentage}]
     sector_weighted = {}
+    sector_stocks = {}  # sector -> [{name, value, percentage}]
 
     for stock_id, (stock, net_value) in stock_values.items():
         weight = net_value / total_value
+        stock_name = stock.name or stock.ticker
 
         if stock.stock_type == "ETF":
             for alloc in stock.country_allocations.all():
+                pct = float(alloc.percentage) * weight
                 country_weighted[alloc.country] = (
-                    country_weighted.get(alloc.country, 0)
-                    + float(alloc.percentage) * weight
+                    country_weighted.get(alloc.country, 0) + pct
                 )
+                country_stocks.setdefault(alloc.country, []).append({
+                    "name": stock_name,
+                    "value": round(net_value, 2),
+                    "percentage": round(float(alloc.percentage), 2),
+                    "weight": round(weight * 100, 2),
+                })
             for alloc in stock.sector_allocations.all():
                 sector_weighted[alloc.sector] = (
                     sector_weighted.get(alloc.sector, 0)
                     + float(alloc.percentage) * weight
                 )
+                sector_stocks.setdefault(alloc.sector, []).append({
+                    "name": stock_name,
+                    "value": round(net_value, 2),
+                    "percentage": round(float(alloc.percentage), 2),
+                    "weight": round(weight * 100, 2),
+                })
         else:
             if not stock.country or not stock.sector:
                 stock.fetch_country_sector()
@@ -594,10 +609,22 @@ def _compute_allocation(exclude_virtual=True):
                 country_weighted[stock.country] = (
                     country_weighted.get(stock.country, 0) + 100.0 * weight
                 )
+                country_stocks.setdefault(stock.country, []).append({
+                    "name": stock_name,
+                    "value": round(net_value, 2),
+                    "percentage": 100.0,
+                    "weight": round(weight * 100, 2),
+                })
             if stock.sector:
                 sector_weighted[stock.sector] = (
                     sector_weighted.get(stock.sector, 0) + 100.0 * weight
                 )
+                sector_stocks.setdefault(stock.sector, []).append({
+                    "name": stock_name,
+                    "value": round(net_value, 2),
+                    "percentage": 100.0,
+                    "weight": round(weight * 100, 2),
+                })
 
     countries = sorted(
         [
@@ -605,6 +632,11 @@ def _compute_allocation(exclude_virtual=True):
                 "country": k,
                 "percentage": round(v, 2),
                 "code": get_country_code(k),
+                "stocks": sorted(
+                    country_stocks.get(k, []),
+                    key=lambda s: s["percentage"],
+                    reverse=True,
+                ),
             }
             for k, v in country_weighted.items()
         ],
@@ -612,17 +644,44 @@ def _compute_allocation(exclude_virtual=True):
         reverse=True,
     )
     sectors = sorted(
-        [{"sector": k, "percentage": round(v, 2)} for k, v in sector_weighted.items()],
+        [
+            {
+                "sector": k,
+                "percentage": round(v, 2),
+                "stocks": sorted(
+                    sector_stocks.get(k, []),
+                    key=lambda s: s["percentage"],
+                    reverse=True,
+                ),
+            }
+            for k, v in sector_weighted.items()
+        ],
         key=lambda x: x["percentage"],
         reverse=True,
     )
 
     continent_weighted = {}
+    continent_countries = {}  # continent -> [{country, percentage}]
     for k, v in country_weighted.items():
         continent = get_continent(k) or "Other"
         continent_weighted[continent] = continent_weighted.get(continent, 0) + v
+        continent_countries.setdefault(continent, []).append({
+            "name": k,
+            "percentage": round(v, 2),
+        })
     continents = sorted(
-        [{"continent": k, "percentage": round(v, 2)} for k, v in continent_weighted.items()],
+        [
+            {
+                "continent": k,
+                "percentage": round(v, 2),
+                "countries": sorted(
+                    continent_countries.get(k, []),
+                    key=lambda c: c["percentage"],
+                    reverse=True,
+                ),
+            }
+            for k, v in continent_weighted.items()
+        ],
         key=lambda x: x["percentage"],
         reverse=True,
     )
