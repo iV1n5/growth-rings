@@ -174,34 +174,54 @@ export default function ETFAllocation() {
     },
   };
 
-  const diffCol = {
-    title: "+/−",
-    key: "diff",
-    width: "4em",
-    align: "right",
-    render: (_, record) => {
-      if (record.sim_percentage == null) return "";
-      const diff = record.sim_percentage - (record.percentage || 0);
-      const diffAbs = Math.abs(diff);
-      if (diff > 0.005) {
-        return (
-          <span style={{ color: "#3f8600", whiteSpace: "nowrap" }}>
-            <ArrowDropUpIcon sx={{ fontSize: 16, verticalAlign: "middle", marginBottom: "1px" }} />
-            {formatNumber(diffAbs, 2)}
-          </span>
-        );
-      }
-      if (diff < -0.005) {
-        return (
-          <span style={{ color: "#cf1322", whiteSpace: "nowrap" }}>
-            <ArrowDropDownIcon sx={{ fontSize: 16, verticalAlign: "middle", marginBottom: "1px" }} />
-            {formatNumber(diffAbs, 2)}
-          </span>
-        );
-      }
-      return "";
-    },
+  const makeDiffCol = (data) => {
+    const maxDiff = data.reduce((max, r) => {
+      if (r.sim_percentage == null) return max;
+      return Math.max(max, Math.abs(r.sim_percentage - (r.percentage || 0)));
+    }, 0);
+
+    return {
+      title: "+/−",
+      key: "diff",
+      width: "5em",
+      align: "right",
+      onCell: (record) => {
+        if (record.sim_percentage == null || maxDiff === 0) return {};
+        const diff = record.sim_percentage - (record.percentage || 0);
+        const diffAbs = Math.abs(diff);
+        const intensity = diffAbs / maxDiff;
+        const alpha = Math.round(intensity * 40) / 100;
+        const color = diff > 0.005 ? `rgba(63, 134, 0, ${alpha})` : diff < -0.005 ? `rgba(207, 19, 34, ${alpha})` : undefined;
+        return color ? { style: { backgroundColor: color } } : {};
+      },
+      render: (_, record) => {
+        if (record.sim_percentage == null) return "";
+        const diff = record.sim_percentage - (record.percentage || 0);
+        const diffAbs = Math.abs(diff);
+        if (diff > 0.005) {
+          return (
+            <span style={{ color: "#3f8600", whiteSpace: "nowrap" }}>
+              <ArrowDropUpIcon sx={{ fontSize: 16, verticalAlign: "middle", marginBottom: "1px" }} />
+              {formatNumber(diffAbs, 2)}
+            </span>
+          );
+        }
+        if (diff < -0.005) {
+          return (
+            <span style={{ color: "#cf1322", whiteSpace: "nowrap" }}>
+              <ArrowDropDownIcon sx={{ fontSize: 16, verticalAlign: "middle", marginBottom: "1px" }} />
+              {formatNumber(diffAbs, 2)}
+            </span>
+          );
+        }
+        return "";
+      },
+    };
   };
+
+  const countryData = showSim ? mergeWithSim(countries, simCountries, "country") : countries;
+  const continentData = showSim ? mergeWithSim(continents, simContinents, "continent", "countries") : continents;
+  const sectorData = showSim ? mergeWithSim(sectors, simSectors, "sector") : sectors;
 
   const countryColumns = [
     {
@@ -230,7 +250,7 @@ export default function ETFAllocation() {
         return withTooltip(text, stockTooltip(record.stocks));
       },
     },
-    ...(showSim ? [simCol, diffCol] : []),
+    ...(showSim ? [simCol, makeDiffCol(countryData)] : []),
   ];
 
   const continentColumns = [
@@ -254,7 +274,7 @@ export default function ETFAllocation() {
         return withTooltip(text, countryTooltip(record.countries));
       },
     },
-    ...(showSim ? [simCol, diffCol] : []),
+    ...(showSim ? [simCol, makeDiffCol(continentData)] : []),
   ];
 
   const sectorColumns = [
@@ -278,12 +298,8 @@ export default function ETFAllocation() {
         return withTooltip(text, stockTooltip(record.stocks));
       },
     },
-    ...(showSim ? [simCol, diffCol] : []),
+    ...(showSim ? [simCol, makeDiffCol(sectorData)] : []),
   ];
-
-  const countryData = showSim ? mergeWithSim(countries, simCountries, "country") : countries;
-  const continentData = showSim ? mergeWithSim(continents, simContinents, "continent", "countries") : continents;
-  const sectorData = showSim ? mergeWithSim(sectors, simSectors, "sector") : sectors;
 
   return (
     <div>
