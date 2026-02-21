@@ -111,7 +111,7 @@ export default function ETFAllocation() {
     title: "Sim %",
     dataIndex: "sim_percentage",
     key: "sim_percentage",
-    width: "5em",
+    width: "6em",
     align: "right",
     render: (value) => (value != null ? formatNumber(value, 2) + " %" : ""),
   };

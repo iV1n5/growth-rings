@@ -335,6 +335,7 @@ export default function Performance() {
       align: "right",
       sorter: createNumberSorter("interest_percentage_gross"),
       showSorterTooltip: false,
+      onHeaderCell: () => ({ style: { backgroundColor: "#d9f0d0" } }),
       render: (value) => value ? <Text type={value > 0 ? "success" : value < 0 ? "danger" : undefined}>{formatNumber(value, 2)} %</Text> : "",
     },
     {
@@ -345,6 +346,7 @@ export default function Performance() {
       align: "right",
       sorter: createNumberSorter("interest_value_gross"),
       showSorterTooltip: false,
+      onHeaderCell: () => ({ style: { backgroundColor: "#d9f0d0" } }),
       render: (value) => value ? <Text type={value > 0 ? "success" : value < 0 ? "danger" : undefined}>{formatMoney(value, 2)}</Text> : "",
     },
     {
@@ -355,6 +357,7 @@ export default function Performance() {
       align: "right",
       sorter: createNumberSorter("current_value_gross"),
       showSorterTooltip: false,
+      onHeaderCell: () => ({ style: { backgroundColor: "#d9f0d0" } }),
       render: (value) => (value ? formatMoney(value, 2) : ""),
     },
     {
@@ -365,6 +368,7 @@ export default function Performance() {
       align: "right",
       sorter: createNumberSorter("sum_dividends"),
       showSorterTooltip: false,
+      onHeaderCell: () => ({ style: { backgroundColor: "#d9f0d0" } }),
       render: (value) => (value ? formatMoney(value, 2) : ""),
     },
     {
@@ -375,6 +379,7 @@ export default function Performance() {
       align: "right",
       sorter: createNumberSorter("total_percentage_gross"),
       showSorterTooltip: false,
+      onHeaderCell: () => ({ style: { backgroundColor: "#d9f0d0" } }),
       render: (value) => value ? <Text type={value > 0 ? "success" : value < 0 ? "danger" : undefined}>{formatNumber(value, 2)} %</Text> : "",
     },
     {
@@ -385,6 +390,7 @@ export default function Performance() {
       align: "right",
       sorter: createNumberSorter("total_value_gross"),
       showSorterTooltip: false,
+      onHeaderCell: () => ({ style: { backgroundColor: "#d9f0d0" } }),
       render: (value) => value ? <Text type={value > 0 ? "success" : value < 0 ? "danger" : undefined}>{formatMoney(value, 2)}</Text> : "",
     },
     {
@@ -395,6 +401,7 @@ export default function Performance() {
       align: "right",
       sorter: createNumberSorter("sum_fees"),
       showSorterTooltip: false,
+      onHeaderCell: () => ({ style: { backgroundColor: "#f0d0d0" } }),
       render: (value) => (value ? formatMoney(value, 2) : ""),
     },
     {
@@ -405,6 +412,7 @@ export default function Performance() {
       align: "right",
       sorter: createNumberSorter("tax_percentage"),
       showSorterTooltip: false,
+      onHeaderCell: () => ({ style: { backgroundColor: "#f0d0d0" } }),
       render: (value) => (value ? formatNumber(value, 2) + " %" : ""),
     },
     {
@@ -415,6 +423,7 @@ export default function Performance() {
       align: "right",
       sorter: createNumberSorter("tax_value"),
       showSorterTooltip: false,
+      onHeaderCell: () => ({ style: { backgroundColor: "#f0d0d0" } }),
       render: (value) => (value ? formatMoney(value, 2) : ""),
     },
     {
@@ -425,6 +434,7 @@ export default function Performance() {
       align: "right",
       sorter: createNumberSorter("tax_dividend"),
       showSorterTooltip: false,
+      onHeaderCell: () => ({ style: { backgroundColor: "#f0d0d0" } }),
       render: (value) => (value ? formatMoney(value, 2) : ""),
     },
     {
@@ -435,6 +445,7 @@ export default function Performance() {
       align: "right",
       sorter: createNumberSorter("interest_percentage_neat"),
       showSorterTooltip: false,
+      onHeaderCell: () => ({ style: { backgroundColor: "#d0e0f0" } }),
       render: (value) => value ? <Text type={value > 0 ? "success" : value < 0 ? "danger" : undefined}>{formatNumber(value, 2)} %</Text> : "",
     },
     {
@@ -445,6 +456,7 @@ export default function Performance() {
       align: "right",
       sorter: createNumberSorter("interest_value_neat"),
       showSorterTooltip: false,
+      onHeaderCell: () => ({ style: { backgroundColor: "#d0e0f0" } }),
       render: (value) => value ? <Text type={value > 0 ? "success" : value < 0 ? "danger" : undefined}>{formatMoney(value, 2)}</Text> : "",
     },
     {
@@ -455,6 +467,7 @@ export default function Performance() {
       align: "right",
       sorter: createNumberSorter("net_dividends"),
       showSorterTooltip: false,
+      onHeaderCell: () => ({ style: { backgroundColor: "#d0e0f0" } }),
       render: (value) => (value ? formatMoney(value, 2) : ""),
     },
     {
@@ -466,6 +479,7 @@ export default function Performance() {
       fixed: "right",
       sorter: createNumberSorter("total_percentage_neat"),
       showSorterTooltip: false,
+      onHeaderCell: () => ({ style: { backgroundColor: "#d0e0f0" } }),
       render: (value) => value ? <Text type={value > 0 ? "success" : value < 0 ? "danger" : undefined}>{formatNumber(value, 2)} %</Text> : "",
     },
     {
@@ -478,6 +492,7 @@ export default function Performance() {
       sorter: createNumberSorter("total_value_neat"),
       defaultSortOrder: "descend",
       showSorterTooltip: false,
+      onHeaderCell: () => ({ style: { backgroundColor: "#d0e0f0" } }),
       render: (value) => value ? <Text type={value > 0 ? "success" : value < 0 ? "danger" : undefined}>{formatMoney(value, 2)}</Text> : "",
     },
     {
@@ -493,6 +508,7 @@ export default function Performance() {
       fixed: "right",
       sorter: createNumberSorter("current_value_neat"),
       showSorterTooltip: false,
+      onHeaderCell: () => ({ style: { backgroundColor: "#d0e0f0" } }),
       render: (value) => (value ? formatMoney(value, 2) : ""),
     },
     {
@@ -504,6 +520,7 @@ export default function Performance() {
       align: "right",
       sorter: createNumberSorter("current_value_neat"),
       showSorterTooltip: false,
+      onHeaderCell: () => ({ style: { backgroundColor: "#d0e0f0" } }),
       render: (_, record) => {
         if (!record.current_value_neat || !totalCurrentValueNeat) return "";
         return formatNumber((record.current_value_neat / totalCurrentValueNeat) * 100, 2) + " %";
