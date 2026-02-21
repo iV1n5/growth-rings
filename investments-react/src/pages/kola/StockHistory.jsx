@@ -148,8 +148,8 @@ export default function StockHistory() {
               },
             }}
           />
-          <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 8 }}>
-            {allSeries.map((s) => {
+          <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 8, justifyContent: "center" }}>
+            {[...allSeries].sort((a, b) => (b.data[b.data.length - 1] || 0) - (a.data[a.data.length - 1] || 0)).map((s) => {
               const isActive = selectedStocks === null || selectedStocks.includes(s.id);
               const isHighlighted = highlightedId === String(s.id);
               return (

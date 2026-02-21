@@ -825,7 +825,7 @@ class StockHistoryView(APIView):
                 if shares > 0 and last_price is not None:
                     data.append(round(shares * last_price * fx, 2))
                 else:
-                    data.append(0.0)
+                    data.append(None)
 
             series.append({
                 "id": sid,
