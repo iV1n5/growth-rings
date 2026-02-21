@@ -74,8 +74,7 @@ export default function PortfolioGross() {
           <span style={{ color: currentValue >= 0 ? "#52c41a" : "#f5222d", fontSize: 13 }}>
             Current:{" "}
             <strong>
-              {currentValue >= 0 ? "+" : ""}
-              {currentValue.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €
+              {currentValue >= 0 ? "+" : "-"}€ {Math.abs(currentValue).toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </strong>
           </span>
         )}
@@ -86,15 +85,22 @@ export default function PortfolioGross() {
             height={480}
             series={[{
               data: values,
-              label: "Gross Interest €",
+              label: "Interest €",
               area: true,
               showMark: false,
               color: "url(#grossLineGradient)",
+              valueFormatter: (v) => v != null ? `€ ${v.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "",
             }]}
             xAxis={[{
               data: dates,
               scaleType: "band",
-              valueFormatter: (v) => v.slice(0, 7),
+              valueFormatter: (v, ctx) => {
+                if (ctx.location === "tooltip") {
+                  const [y, m, d] = v.split("-");
+                  return `${d}.${m}.${y}`;
+                }
+                return v.slice(0, 7);
+              },
               tickInterval: (_, i) => {
                 const step = Math.max(1, Math.floor(dates.length / 12));
                 return i % step === 0;
@@ -102,7 +108,7 @@ export default function PortfolioGross() {
             }]}
             yAxis={[{
               width: 80,
-              valueFormatter: (v) => `${v.toLocaleString("it-IT")} €`,
+              valueFormatter: (v) => `€ ${v.toLocaleString("it-IT")}`,
             }]}
             tooltip={{ trigger: "axis" }}
             sx={{

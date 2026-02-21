@@ -122,17 +122,24 @@ export default function StockHistory() {
               area: true,
               showMark: false,
               color: colorMap[s.id],
+              valueFormatter: (v) => v != null ? `€ ${v.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "",
             }))}
             xAxis={[{
               data: dates,
               scaleType: "band",
-              valueFormatter: (v) => v.slice(0, 7),
+              valueFormatter: (v, ctx) => {
+                if (ctx.location === "tooltip") {
+                  const [y, m, d] = v.split("-");
+                  return `${d}.${m}.${y}`;
+                }
+                return v.slice(0, 7);
+              },
               tickInterval: (_, i) => {
                 const step = Math.max(1, Math.floor(dates.length / 12));
                 return i % step === 0;
               },
             }]}
-            yAxis={[{ width: 60 }]}
+            yAxis={[{ width: 80, valueFormatter: (v) => `€ ${v.toLocaleString("it-IT")}` }]}
             tooltip={{ trigger: "axis" }}
             sx={{
               "& .MuiAreaElement-root": {

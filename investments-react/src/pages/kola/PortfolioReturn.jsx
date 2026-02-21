@@ -86,15 +86,22 @@ export default function PortfolioReturn() {
             height={480}
             series={[{
               data: returns,
-              label: "Gross Return %",
+              label: "Return %",
               area: true,
               showMark: false,
               color: "url(#returnLineGradient)",
+              valueFormatter: (v) => v != null ? `${v.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} %` : "",
             }]}
             xAxis={[{
               data: dates,
               scaleType: "band",
-              valueFormatter: (v) => v.slice(0, 7),
+              valueFormatter: (v, ctx) => {
+                if (ctx.location === "tooltip") {
+                  const [y, m, d] = v.split("-");
+                  return `${d}.${m}.${y}`;
+                }
+                return v.slice(0, 7);
+              },
               tickInterval: (_, i) => {
                 const step = Math.max(1, Math.floor(dates.length / 12));
                 return i % step === 0;
