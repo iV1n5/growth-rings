@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useEffect } from "react";
 import axiosService from "../../helpers/axios";
-import { Table, Spin, Button, Select, Switch, Tooltip, message } from "antd";
+import { Table, Tabs, Spin, Button, Select, Switch, Tooltip, message } from "antd";
 import SyncIcon from "@mui/icons-material/Sync";
 import ArrowDropUpIcon from "@mui/icons-material/ArrowDropUp";
 import ArrowDropDownIcon from "@mui/icons-material/ArrowDropDown";
@@ -53,7 +53,7 @@ const stockTooltip = (items) =>
   tooltipTable(items, [
     { title: "Asset", render: (s) => s.name },
     { title: "Portfolio", align: "right", render: (s) => formatNumber(s.weight, 1) + " %" },
-    { title: "Alloc.", align: "right", render: (s) => formatNumber(s.percentage, 2) + " %" },
+    { title: "Weight", align: "right", render: (s) => formatNumber(s.percentage, 2) + " %" },
   ]);
 
 const countryTooltip = (items) =>
@@ -346,38 +346,54 @@ export default function ETFAllocation() {
         </p>
       )}
       <Spin spinning={loading}>
-        <div style={{ display: "flex", gap: 48, flexWrap: "wrap" }}>
-          <div>
-            <h3>Countries</h3>
-            <Table
-              dataSource={countryData}
-              columns={countryColumns}
-              rowKey="country"
-              size="small"
-              pagination={false}
-            />
-          </div>
-          <div>
-            <h3>Continents</h3>
-            <Table
-              dataSource={continentData}
-              columns={continentColumns}
-              rowKey="continent"
-              size="small"
-              pagination={false}
-            />
-          </div>
-          <div>
-            <h3>Sectors</h3>
-            <Table
-              dataSource={sectorData}
-              columns={sectorColumns}
-              rowKey="sector"
-              size="small"
-              pagination={false}
-            />
-          </div>
-        </div>
+        <Tabs
+          defaultActiveKey="geography"
+          items={[
+            {
+              key: "geography",
+              label: "Geography",
+              children: (
+                <div style={{ display: "flex", gap: 48, flexWrap: "wrap" }}>
+                  <div>
+                    <h3>Countries</h3>
+                    <Table
+                      dataSource={countryData}
+                      columns={countryColumns}
+                      rowKey="country"
+                      size="small"
+                      pagination={false}
+                    />
+                  </div>
+                  <div>
+                    <h3>Continents</h3>
+                    <Table
+                      dataSource={continentData}
+                      columns={continentColumns}
+                      rowKey="continent"
+                      size="small"
+                      pagination={false}
+                    />
+                  </div>
+                </div>
+              ),
+            },
+            {
+              key: "sectors",
+              label: "Sectors",
+              children: (
+                <div style={{ display: "inline-block" }}>
+                  <Table
+                    dataSource={sectorData}
+                    columns={sectorColumns}
+                    rowKey="sector"
+                    size="small"
+                    pagination={false}
+                  />
+                </div>
+              ),
+            },
+          ]}
+        />
       </Spin>
     </div>
   );
