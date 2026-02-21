@@ -332,6 +332,8 @@ class PortfolioView(APIView):
 
             movements = base_movements.filter(stock_id=stock_id)
 
+            first_buy_date = movements.filter(action="BUY").order_by("date").values_list("date", flat=True).first()
+
             buy_movements = movements.filter(action="BUY")
             sell_movements = movements.filter(action="SELL")
 
@@ -405,6 +407,16 @@ class PortfolioView(APIView):
             )
             current_value_net = current_value_gross - tax_value - sum_fees + net_dividends
 
+            # Duration and CAGR
+            duration_years = None
+            annualized_return = None
+            if first_buy_date:
+                days_held = (today - first_buy_date).days
+                duration_years = round(days_held / 365.25, 2)
+                if duration_years > 0 and net_investment > 0 and current_value_net > 0:
+                    ratio = float(current_value_net / net_investment)
+                    annualized_return = round((ratio ** (1 / duration_years) - 1) * 100, 2)
+
             portfolio_data.append(
                 {
                     "type": stock.stock_type,
@@ -413,6 +425,8 @@ class PortfolioView(APIView):
                     "interest_percentage_net": float(interest_percentage_net),
                     "interest_value_net": float(interest_value_net),
                     "current_value": float(current_value_net),
+                    "duration_years": duration_years,
+                    "annualized_return": annualized_return,
                 }
             )
 
@@ -445,6 +459,10 @@ class PortfolioView(APIView):
             )
             total_value_net = amount + interest_value_net
 
+            # Duration and annualized return for savings
+            sa_duration_years = round(float(duration_years), 2)
+            sa_annualized_return = round(float(yearly_rate * (1 - tax_percentage) * 100), 2)
+
             portfolio_data.append(
                 {
                     "type": "SAVINGS",
@@ -453,6 +471,8 @@ class PortfolioView(APIView):
                     "interest_percentage_net": float(interest_percentage_net),
                     "interest_value_net": float(interest_value_net),
                     "current_value": float(total_value_net),
+                    "duration_years": sa_duration_years,
+                    "annualized_return": sa_annualized_return,
                 }
             )
 

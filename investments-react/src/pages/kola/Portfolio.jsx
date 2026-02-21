@@ -203,6 +203,30 @@ export default function Portfolio() {
       render: (value) => (value ? formatMoney(value, 2) : ""),
     },
     {
+      title: "Duration",
+      dataIndex: "duration_years",
+      key: "duration_years",
+      width: "6em",
+      align: "right",
+      sorter: createNumberSorter("duration_years"),
+      showSorterTooltip: false,
+      render: (value) => {
+        if (!value && value !== 0) return "";
+        if (value < 1) return formatNumber(Math.round(value * 12), 0) + " mo";
+        return formatNumber(value, 1) + " yr";
+      },
+    },
+    {
+      title: "Yearly %",
+      dataIndex: "annualized_return",
+      key: "annualized_return",
+      width: "7em",
+      align: "right",
+      sorter: createNumberSorter("annualized_return"),
+      showSorterTooltip: false,
+      render: (value) => value != null ? <Text type={value > 0 ? "success" : value < 0 ? "danger" : undefined}>{formatNumber(value, 2)} %</Text> : "",
+    },
+    {
       title: "Allocation",
       dataIndex: "allocation",
       key: "allocation",
