@@ -2,6 +2,8 @@ import React, { useState, useCallback, useEffect } from "react";
 import axiosService from "../../helpers/axios";
 import { Table, Spin, Button, Select, Switch, Tooltip, message } from "antd";
 import SyncIcon from "@mui/icons-material/Sync";
+import ArrowDropUpIcon from "@mui/icons-material/ArrowDropUp";
+import ArrowDropDownIcon from "@mui/icons-material/ArrowDropDown";
 import dayjs from "dayjs";
 import relativeTime from "dayjs/plugin/relativeTime";
 
@@ -172,6 +174,35 @@ export default function ETFAllocation() {
     },
   };
 
+  const diffCol = {
+    title: "+/−",
+    key: "diff",
+    width: "4em",
+    align: "right",
+    render: (_, record) => {
+      if (record.sim_percentage == null) return "";
+      const diff = record.sim_percentage - (record.percentage || 0);
+      const diffAbs = Math.abs(diff);
+      if (diff > 0.005) {
+        return (
+          <span style={{ color: "#3f8600", whiteSpace: "nowrap" }}>
+            <ArrowDropUpIcon sx={{ fontSize: 16, verticalAlign: "middle", marginBottom: "1px" }} />
+            {formatNumber(diffAbs, 2)}
+          </span>
+        );
+      }
+      if (diff < -0.005) {
+        return (
+          <span style={{ color: "#cf1322", whiteSpace: "nowrap" }}>
+            <ArrowDropDownIcon sx={{ fontSize: 16, verticalAlign: "middle", marginBottom: "1px" }} />
+            {formatNumber(diffAbs, 2)}
+          </span>
+        );
+      }
+      return "";
+    },
+  };
+
   const countryColumns = [
     {
       title: "Country",
@@ -199,7 +230,7 @@ export default function ETFAllocation() {
         return withTooltip(text, stockTooltip(record.stocks));
       },
     },
-    ...(showSim ? [simCol] : []),
+    ...(showSim ? [simCol, diffCol] : []),
   ];
 
   const continentColumns = [
@@ -223,7 +254,7 @@ export default function ETFAllocation() {
         return withTooltip(text, countryTooltip(record.countries));
       },
     },
-    ...(showSim ? [simCol] : []),
+    ...(showSim ? [simCol, diffCol] : []),
   ];
 
   const sectorColumns = [
@@ -247,7 +278,7 @@ export default function ETFAllocation() {
         return withTooltip(text, stockTooltip(record.stocks));
       },
     },
-    ...(showSim ? [simCol] : []),
+    ...(showSim ? [simCol, diffCol] : []),
   ];
 
   const countryData = showSim ? mergeWithSim(countries, simCountries, "country") : countries;
