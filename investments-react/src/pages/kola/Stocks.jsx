@@ -189,7 +189,7 @@ export default function Stocks() {
 
   return (
     <div>
-      <h1>Assets</h1>
+      <h1><CategoryIcon sx={{ fontSize: 28, verticalAlign: "middle", mr: 1, mb: "2px" }} /> Assets</h1>
       <div style={{ marginBottom: 16, display: "flex", gap: 8, alignItems: "center" }}>
         <Link to="/etfcountries/">
           <Button icon={<PublicIcon sx={{ fontSize: 16 }} />}>Countries</Button>

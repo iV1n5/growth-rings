@@ -12,6 +12,7 @@ import dayjs from "dayjs";
 import { Switch, Tag, Tooltip, Typography } from "antd";
 import { SparkLineChart } from "@mui/x-charts";
 import { usePrivacy } from "../../hooks/privacyContext";
+import PercentIcon from "@mui/icons-material/Percent";
 
 const { Text } = Typography;
 
@@ -601,7 +602,7 @@ export default function Performance() {
 
   return (
     <div>
-      <h1>Performance</h1>
+      <h1><PercentIcon sx={{ fontSize: 28, verticalAlign: "middle", mr: 1, mb: "2px" }} /> Performance</h1>
       <div style={{ marginBottom: 16, display: "flex", gap: 24, alignItems: "center" }}>
         <span>
           <Switch

@@ -4,6 +4,7 @@ import axiosService from "../../helpers/axios";
 import { createStringSorter, createNumberSorter, createDateSorter } from "../../utils";
 import dayjs from "dayjs";
 import { usePrivacy } from "../../hooks/privacyContext";
+import FormatListNumberedIcon from "@mui/icons-material/FormatListNumbered";
 
 const API_ENDPOINTS = {
   list: "nala/api/savings-accounts/",
@@ -140,7 +141,7 @@ export default function SavingsAccounts() {
 
   return (
     <div>
-      <h1>Saving Accounts</h1>
+      <h1><FormatListNumberedIcon sx={{ fontSize: 28, verticalAlign: "middle", mr: 1, mb: "2px" }} /> Saving Accounts</h1>
       <div style={{ display: "inline-block" }}>
       <EditableTable
         columns={columns}

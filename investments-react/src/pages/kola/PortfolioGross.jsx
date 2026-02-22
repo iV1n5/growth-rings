@@ -2,6 +2,7 @@ import React, { useState, useCallback, useEffect } from "react";
 import axiosService from "../../helpers/axios";
 import { Spin, Segmented } from "antd";
 import { LineChart } from "@mui/x-charts";
+import ShowChartIcon from "@mui/icons-material/ShowChart";
 
 const RANGES = [
   { label: "1M", months: 1 },
@@ -63,7 +64,7 @@ export default function PortfolioGross() {
 
   return (
     <div>
-      <h1>Assets Interest €</h1>
+      <h1><ShowChartIcon sx={{ fontSize: 28, verticalAlign: "middle", mr: 1, mb: "2px" }} /> Assets Interest €</h1>
       <div style={{ marginBottom: 16, display: "flex", alignItems: "center", gap: 16 }}>
         <Segmented
           options={RANGES.map((r) => r.label)}

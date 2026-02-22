@@ -9,6 +9,7 @@ import {
 import dayjs from "dayjs";
 import { message, Button, Modal, Table, InputNumber, DatePicker, Segmented, Tag } from "antd";
 import PlaylistAddIcon from "@mui/icons-material/PlaylistAdd";
+import SwapHorizIcon from "@mui/icons-material/SwapHoriz";
 import { usePrivacy } from "../../hooks/privacyContext";
 
 const API_ENDPOINTS = {
@@ -348,7 +349,7 @@ export default function Movements() {
 
   return (
     <div>
-      <h1>Movements</h1>
+      <h1><SwapHorizIcon sx={{ fontSize: 28, verticalAlign: "middle", mr: 1, mb: "2px" }} /> Movements</h1>
       <div style={{ display: "inline-block" }}>
       <EditableTable
         columns={columns}

@@ -5,7 +5,6 @@ import { useAuth } from "../../hooks/authContext";
 import { useMenuSelection } from "../../hooks/menuContext";
 
 import AccountBalanceIcon from "@mui/icons-material/AccountBalance";
-import TrendingUpIcon from "@mui/icons-material/TrendingUp";
 import FormatListNumberedIcon from "@mui/icons-material/FormatListNumbered";
 import MenuIcon from "@mui/icons-material/Menu";
 import StorefrontIcon from "@mui/icons-material/Storefront";
@@ -15,6 +14,8 @@ import PieChartIcon from "@mui/icons-material/PieChart";
 import ShowChartIcon from "@mui/icons-material/ShowChart";
 import AreaChartIcon from "@mui/icons-material/AreaChart";
 import PercentIcon from "@mui/icons-material/Percent";
+import SwapHorizIcon from "@mui/icons-material/SwapHoriz";
+import CategoryIcon from "@mui/icons-material/Category";
 
 const { Sider } = Layout;
 
@@ -33,13 +34,13 @@ const items = [
     children: [
       {
         key: "stocks-list",
-        icon: <MenuIcon />,
+        icon: <CategoryIcon />,
         permission: "",
         label: <Link to="stocks">Assets</Link>,
       },
       {
         key: "stocks-movements",
-        icon: <FormatListNumberedIcon />,
+        icon: <SwapHorizIcon />,
         permission: "",
         label: <Link to="movements">Movements</Link>,
       },

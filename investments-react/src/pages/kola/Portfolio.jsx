@@ -4,6 +4,7 @@ import axiosService from "../../helpers/axios";
 import { createStringSorter, createNumberSorter } from "../../utils";
 import { Tag, Typography, Tooltip, Switch } from "antd";
 import { usePrivacy } from "../../hooks/privacyContext";
+import DashboardIcon from "@mui/icons-material/Dashboard";
 
 const { Text } = Typography;
 
@@ -243,7 +244,7 @@ export default function Portfolio() {
 
   return (
     <div>
-      <h1>Portfolio</h1>
+      <h1><DashboardIcon sx={{ fontSize: 28, verticalAlign: "middle", mr: 1, mb: "2px" }} /> Portfolio</h1>
       <div style={{ marginBottom: 16 }}>
         <Switch
           checked={includeVirtual}

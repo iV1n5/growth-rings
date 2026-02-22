@@ -2,6 +2,7 @@ import React, { useState, useCallback, useEffect } from "react";
 import axiosService from "../../helpers/axios";
 import { Spin, Segmented } from "antd";
 import { LineChart } from "@mui/x-charts";
+import AreaChartIcon from "@mui/icons-material/AreaChart";
 
 const COLORS = [
   "#2196f3", "#e91e63", "#4caf50", "#ff9800", "#9c27b0",
@@ -83,7 +84,7 @@ export default function StockHistory() {
 
   return (
     <div>
-      <h1>Portfolio History</h1>
+      <h1><AreaChartIcon sx={{ fontSize: 28, verticalAlign: "middle", mr: 1, mb: "2px" }} /> Portfolio History</h1>
       <div style={{ marginBottom: 8, display: "flex", alignItems: "center", gap: 16 }}>
         <Segmented
           options={RANGES.map((r) => r.label)}

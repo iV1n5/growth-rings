@@ -4,6 +4,7 @@ import axiosService from "../../helpers/axios";
 import { createStringSorter } from "../../utils";
 import { Button, Upload } from "antd";
 import { UploadOutlined } from "@ant-design/icons";
+import AccountBalanceIcon from "@mui/icons-material/AccountBalance";
 
 const API_ENDPOINTS = {
   list: "nala/api/trading-platforms/",
@@ -98,7 +99,7 @@ export default function TradingPlatforms() {
 
   return (
     <div>
-      <h1>Trading Platforms</h1>
+      <h1><AccountBalanceIcon sx={{ fontSize: 28, verticalAlign: "middle", mr: 1, mb: "2px" }} /> Trading Platforms</h1>
       <EditableTable
         columns={columns}
         apiEndpoints={{

@@ -9,6 +9,7 @@ import {
 import dayjs from "dayjs";
 import { Progress, Tooltip, Typography } from "antd";
 import { usePrivacy } from "../../hooks/privacyContext";
+import PercentIcon from "@mui/icons-material/Percent";
 
 const { Text } = Typography;
 
@@ -300,7 +301,7 @@ export default function SavingsPerformance() {
 
   return (
     <div>
-      <h1>Savings Performance</h1>
+      <h1><PercentIcon sx={{ fontSize: 28, verticalAlign: "middle", mr: 1, mb: "2px" }} /> Savings Performance</h1>
       <EditableTable
         columns={columns}
         apiEndpoints={API_ENDPOINTS}

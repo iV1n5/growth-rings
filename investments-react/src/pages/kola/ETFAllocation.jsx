@@ -4,6 +4,7 @@ import { Table, Tabs, Spin, Button, Select, Switch, Tooltip, message } from "ant
 import SyncIcon from "@mui/icons-material/Sync";
 import ArrowDropUpIcon from "@mui/icons-material/ArrowDropUp";
 import ArrowDropDownIcon from "@mui/icons-material/ArrowDropDown";
+import PieChartIcon from "@mui/icons-material/PieChart";
 import { PieChart } from "@mui/x-charts";
 import dayjs from "dayjs";
 import relativeTime from "dayjs/plugin/relativeTime";
@@ -304,7 +305,7 @@ export default function ETFAllocation() {
 
   return (
     <div>
-      <h1>ETF Allocation</h1>
+      <h1><PieChartIcon sx={{ fontSize: 28, verticalAlign: "middle", mr: 1, mb: "2px" }} /> ETF Allocation</h1>
       <div style={{ marginBottom: 16, display: "flex", alignItems: "center", gap: 8 }}>
         <Select
           allowClear
