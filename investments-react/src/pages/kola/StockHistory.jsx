@@ -134,17 +134,13 @@ export default function StockHistory() {
             tooltip={{ trigger: "axis" }}
             highlightedItem={highlightedId ? { seriesId: highlightedId } : null}
             onHighlightChange={(item) => setHighlightedId(item?.seriesId || null)}
-            legend={{ hidden: true }}
-            slotProps={{ legend: { hidden: true } }}
+            hideLegend
             sx={{
               "& .MuiAreaElement-root": {
                 fillOpacity: 0.3,
               },
               "& .MuiLineElement-root": {
                 strokeWidth: 2,
-              },
-              "& .MuiChartsLegend-root": {
-                display: "none",
               },
             }}
           />

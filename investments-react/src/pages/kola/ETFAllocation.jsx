@@ -4,6 +4,7 @@ import { Table, Tabs, Spin, Button, Select, Switch, Tooltip, message } from "ant
 import SyncIcon from "@mui/icons-material/Sync";
 import ArrowDropUpIcon from "@mui/icons-material/ArrowDropUp";
 import ArrowDropDownIcon from "@mui/icons-material/ArrowDropDown";
+import { PieChart } from "@mui/x-charts";
 import dayjs from "dayjs";
 import relativeTime from "dayjs/plugin/relativeTime";
 
@@ -374,6 +375,37 @@ export default function ETFAllocation() {
                       pagination={false}
                     />
                   </div>
+                  {continentData.length > 0 && (
+                    <div>
+                      <PieChart
+                        series={[
+                          {
+                            data: continentData.map((c, i) => ({
+                              id: i,
+                              value: c.percentage || 0,
+                              label: c.continent,
+                            })),
+                            innerRadius: 40,
+                            outerRadius: 100,
+                            paddingAngle: 1,
+                            cornerRadius: 3,
+                            highlightScope: { fade: "global", highlight: "item" },
+                            valueFormatter: (v) => `${formatNumber(v.value, 2)} %`,
+                            arcLabel: (item) => item.label === "North America" ? "NA" : item.label,
+                            arcLabelMinAngle: 30,
+                            arcLabelRadius: "70%",
+                          },
+                        ]}
+                        width={340}
+                        height={280}
+                        margin={{ top: 40, bottom: 40, left: 40, right: 40 }}
+                        hideLegend
+                        sx={{
+                          "& .MuiChartsArcLabel-root": { fontSize: 11, fill: "#fff", fontWeight: 500 },
+                        }}
+                      />
+                    </div>
+                  )}
                 </div>
               ),
             },
