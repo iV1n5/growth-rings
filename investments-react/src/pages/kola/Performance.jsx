@@ -338,19 +338,40 @@ export default function Performance() {
         if (!value || value.length < 2) return "";
         const color = value[value.length - 1] >= value[0] ? "#3f8600" : "#cf1322";
         return (
-          <SparkLineChart
-            data={value}
-            height={30}
-            width={100}
-            showTooltip
-            showHighlight
-            valueFormatter={(v) => `€ ${v.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
-            sx={{
-              "& .MuiLineElement-root": { stroke: color },
-              "& .MuiHighlightElement-root": { fill: color },
-            }}
-          />
-        );
+    <SparkLineChart
+      data={value}
+      height={30}
+      width={100}
+      showTooltip
+      showHighlight
+      // Use singular "color" (string) for MUI X v8 Sparklines!
+      color={color} 
+      valueFormatter={(v) => `€ ${v.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+      slotProps={{
+        tooltip: {
+          sx: {
+            // Adjust the size of the tooltip mark here
+            '& .MuiChartsTooltip-mark': {
+              width: '8px',       // Makes the line shorter
+              height: '3px',      // Makes the line thinner
+              marginTop: '2px',   // Fine-tunes vertical alignment
+            },
+            // Hides the legend mark in the tooltip
+            '& .MuiChartsTooltip-mark': {
+               display: 'none',
+            },
+            // Optionally hide the label cell entirely if it's empty
+            '& .MuiChartsTooltip-labelCell': {
+               display: 'none',
+            },
+            '& .MuiChartsTooltip-valueCell': {
+              fontSize: '0.75rem', // You can adjust this value (e.g., '12px' or '0.8rem')
+            },
+          },
+        },
+      }}
+    />
+  );
       },
     },
     {
