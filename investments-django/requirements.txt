@@ -1,4 +1,4 @@
-db-sqlite3=0.0.1
+db-sqlite3==0.0.1
 Django==5.0.6
 django-admin-interface==0.28.8
 django-colorfield==0.11.0

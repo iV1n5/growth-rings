@@ -98,8 +98,9 @@ export default function Portfolio() {
         interest_value_net:
           acc.interest_value_net + (record.interest_value_net || 0),
         current_value: acc.current_value + (record.current_value || 0),
+        weighted_return: acc.weighted_return + ((record.invested || 0) * (record.annualized_return || 0)),
       }),
-      { invested: 0, interest_value_net: 0, current_value: 0 },
+      { invested: 0, interest_value_net: 0, current_value: 0, weighted_return: 0 },
     );
 
     const totalInterestPercentage =
@@ -107,11 +108,15 @@ export default function Portfolio() {
         ? (totals.interest_value_net / totals.invested) * 100
         : 0;
 
+    const totalAnnualizedReturn =
+      totals.invested > 0 ? totals.weighted_return / totals.invested : null;
+
     return {
       invested: formatMoney(totals.invested, 2),
       interest_percentage_net: <Text type={totalInterestPercentage > 0 ? "success" : totalInterestPercentage < 0 ? "danger" : undefined}>{formatNumber(totalInterestPercentage, 2)} %</Text>,
       interest_value_net: <Text type={totals.interest_value_net > 0 ? "success" : totals.interest_value_net < 0 ? "danger" : undefined}>{formatMoney(totals.interest_value_net, 2)}</Text>,
       current_value: formatMoney(totals.current_value, 2),
+      annualized_return: totalAnnualizedReturn != null ? <Text type={totalAnnualizedReturn > 0 ? "success" : totalAnnualizedReturn < 0 ? "danger" : undefined}>{formatNumber(totalAnnualizedReturn, 2)} %</Text> : "",
       allocation: "100,00 %",
     };
   }, [data, formatMoney]);
@@ -125,6 +130,7 @@ export default function Portfolio() {
           "interest_percentage_net",
           "interest_value_net",
           "current_value",
+          "annualized_return",
           "allocation",
         ],
         data: summaryData,
@@ -174,16 +180,6 @@ export default function Portfolio() {
       render: (value) => (value ? formatMoney(value, 2) : ""),
     },
     {
-      title: "% (Net)",
-      dataIndex: "interest_percentage_net",
-      key: "interest_percentage_net",
-      width: "7em",
-      align: "right",
-      sorter: createNumberSorter("interest_percentage_net"),
-      showSorterTooltip: false,
-      render: (value) => value ? <Text type={value > 0 ? "success" : value < 0 ? "danger" : undefined}>{formatNumber(value, 2)} %</Text> : "",
-    },
-    {
       title: "€ (Net)",
       dataIndex: "interest_value_net",
       key: "interest_value_net",
@@ -216,6 +212,16 @@ export default function Portfolio() {
         if (value < 1) return formatNumber(Math.round(value * 12), 0) + " mo";
         return formatNumber(value, 1) + " yr";
       },
+    },
+    {
+      title: "% (Net)",
+      dataIndex: "interest_percentage_net",
+      key: "interest_percentage_net",
+      width: "7em",
+      align: "right",
+      sorter: createNumberSorter("interest_percentage_net"),
+      showSorterTooltip: false,
+      render: (value) => value ? <Text type={value > 0 ? "success" : value < 0 ? "danger" : undefined}>{formatNumber(value, 2)} %</Text> : "",
     },
     {
       title: "Yearly %",
