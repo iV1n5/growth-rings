@@ -11,9 +11,11 @@ import KolaFooter from "./KolaFooter";
 import KolaLogin from "./KolaLoginButton";
 import { useMenuSelection } from "../../hooks/menuContext";
 import { usePrivacy } from "../../hooks/privacyContext";
-import { Button } from "antd";
+import { useUserFilter } from "../../hooks/userFilterContext";
+import { Button, Select } from "antd";
 import VisibilityIcon from "@mui/icons-material/Visibility";
 import VisibilityOffIcon from "@mui/icons-material/VisibilityOff";
+import PeopleIcon from "@mui/icons-material/People";
 
 const { Header, Content } = Layout;
 
@@ -27,6 +29,7 @@ export default function KolaContent() {
 
   const { menuSelection } = useMenuSelection();
   const { privacyMode, togglePrivacy } = usePrivacy();
+  const { users, selectedUserIds, setSelectedUserIds } = useUserFilter();
 
   const routes = [
     {
@@ -61,7 +64,20 @@ export default function KolaContent() {
       >
         {/* <Watch /> */}
 
-        <div className="header-language-login-right">
+        <div className="header-language-login-right" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          {users.length > 1 && (
+            <Select
+              mode="multiple"
+              value={selectedUserIds}
+              onChange={setSelectedUserIds}
+              options={users.map((u) => ({ label: u.name, value: u.id }))}
+              style={{ minWidth: 150 }}
+              maxTagCount="responsive"
+              placeholder="Users..."
+              optionFilterProp="label"
+              suffixIcon={<PeopleIcon sx={{ fontSize: 16 }} />}
+            />
+          )}
           <Button
             icon={
               privacyMode ? (
@@ -71,7 +87,6 @@ export default function KolaContent() {
               )
             }
             onClick={togglePrivacy}
-            style={{ marginRight: 8 }}
           />
           <KolaLogin />
         </div>

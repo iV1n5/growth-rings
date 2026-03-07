@@ -4,6 +4,7 @@ import axiosService from "../../helpers/axios";
 import { createStringSorter, createNumberSorter } from "../../utils";
 import { Tag, Typography, Tooltip, Switch } from "antd";
 import { usePrivacy } from "../../hooks/privacyContext";
+import { useUserFilter } from "../../hooks/userFilterContext";
 import DashboardIcon from "@mui/icons-material/Dashboard";
 
 const { Text } = Typography;
@@ -48,12 +49,13 @@ export default function Portfolio() {
   const [loading, setLoading] = useState(false);
   const [includeVirtual, setIncludeVirtual] = useState(false);
   const { formatMoney } = usePrivacy();
+  const { selectedUserIds } = useUserFilter();
 
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
       const response = await axiosService.get(API_ENDPOINTS.list, {
-        params: { include_virtual: includeVirtual },
+        params: { include_virtual: includeVirtual, user_ids: selectedUserIds.join(",") },
       });
       setData(response.data);
     } catch (error) {
@@ -61,7 +63,7 @@ export default function Portfolio() {
     } finally {
       setLoading(false);
     }
-  }, [includeVirtual]);
+  }, [includeVirtual, selectedUserIds]);
 
   useEffect(() => {
     fetchData();

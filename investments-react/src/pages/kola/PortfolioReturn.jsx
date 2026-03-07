@@ -3,6 +3,7 @@ import axiosService from "../../helpers/axios";
 import { Spin, Segmented, Select, Button } from "antd";
 import { LineChart } from "@mui/x-charts";
 import ShowChartIcon from "@mui/icons-material/ShowChart";
+import { useUserFilter } from "../../hooks/userFilterContext";
 
 const RANGES = [
   { label: "1M", months: 1 },
@@ -25,11 +26,12 @@ export default function PortfolioReturn() {
   const [loading, setLoading] = useState(false);
   const [range, setRange] = useState("1Y");
   const [selectedStockIds, setSelectedStockIds] = useState(null);
+  const { userIdsParam } = useUserFilter();
 
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await axiosService.get("nala/api/portfolio-return-history/");
+      const response = await axiosService.get(`nala/api/portfolio-return-history/?${userIdsParam}`);
       setAllDates(response.data.dates || []);
       setAllStocks(response.data.stocks || []);
     } catch (error) {
@@ -37,7 +39,7 @@ export default function PortfolioReturn() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [userIdsParam]);
 
   useEffect(() => {
     fetchData();

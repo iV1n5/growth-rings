@@ -8,8 +8,26 @@ from rest_framework import status
 from decimal import Decimal
 import yfinance as yf
 from datetime import date, timedelta
-from ..models import Movement, Stock, SavingsAccount, TradingPlatform, ETFCountryAllocation, ETFSectorAllocation, StockPriceHistory
+from ..models import Movement, Stock, SavingsAccount, TradingPlatform, ETFCountryAllocation, ETFSectorAllocation, StockPriceHistory, User
 from ..serializers import MovementSerializer
+
+
+def _parse_user_ids(request):
+    """Parse user_ids from query params. Returns None if not specified (= all users)."""
+    raw = request.query_params.get("user_ids", "")
+    if not raw:
+        return None
+    try:
+        return [int(x) for x in raw.split(",") if x.strip()]
+    except ValueError:
+        return None
+
+
+def _filter_by_users(queryset, user_ids):
+    """Filter a queryset by user_ids if provided."""
+    if user_ids is not None:
+        return queryset.filter(user_id__in=user_ids)
+    return queryset
 
 
 class PerformanceView(APIView):
@@ -18,7 +36,8 @@ class PerformanceView(APIView):
         by_platform = request.query_params.get("by_platform", "true").lower() == "true"
         include_virtual = request.query_params.get("include_virtual", "false").lower() == "true"
 
-        base_movements = Movement.objects.all()
+        user_ids = _parse_user_ids(request)
+        base_movements = _filter_by_users(Movement.objects.all(), user_ids)
         if not include_virtual:
             base_movements = base_movements.filter(virtual=False)
 
@@ -331,7 +350,8 @@ class PortfolioView(APIView):
     def get(self, request):
         include_virtual = request.query_params.get("include_virtual", "false").lower() == "true"
 
-        base_movements = Movement.objects.all()
+        user_ids = _parse_user_ids(request)
+        base_movements = _filter_by_users(Movement.objects.all(), user_ids)
         if not include_virtual:
             base_movements = base_movements.filter(virtual=False)
 
@@ -552,6 +572,7 @@ class BulkInvestView(APIView):
                 action="BUY",
                 stock=stock,
                 trading_platform=platform,
+                user=request.user if request.user.is_authenticated else None,
                 quantity=quantity,
                 unit_value=unit_value_decimal,
                 fee=Decimal("0"),
@@ -570,7 +591,7 @@ class BulkInvestView(APIView):
         return Response(response_data, status=status.HTTP_201_CREATED)
 
 
-def _compute_allocation(exclude_virtual=True):
+def _compute_allocation(exclude_virtual=True, user_ids=None):
     """Compute weighted country/sector/continent allocation across portfolio."""
     from nala.country_data import get_country_code, get_continent
 
@@ -578,7 +599,7 @@ def _compute_allocation(exclude_virtual=True):
     stock_values = {}  # stock_id -> (stock, net_value)
 
     for stock in all_stocks:
-        movements = Movement.objects.filter(stock=stock)
+        movements = _filter_by_users(Movement.objects.filter(stock=stock), user_ids)
         if exclude_virtual:
             movements = movements.filter(virtual=False)
 
@@ -729,7 +750,8 @@ def _compute_allocation(exclude_virtual=True):
 
 class ETFAllocationView(APIView):
     def get(self, request):
-        countries, sectors, continents = _compute_allocation(exclude_virtual=True)
+        user_ids = _parse_user_ids(request)
+        countries, sectors, continents = _compute_allocation(exclude_virtual=True, user_ids=user_ids)
 
         last_sync = Stock.objects.filter(
             stock_type__in=["ETF", "STOCK"], last_etf_sync__isnull=False
@@ -743,9 +765,9 @@ class ETFAllocationView(APIView):
         }
 
         # Include simulation data only when virtual movements exist
-        has_virtual = Movement.objects.filter(virtual=True).exists()
+        has_virtual = _filter_by_users(Movement.objects.filter(virtual=True), user_ids).exists()
         if has_virtual:
-            sim_countries, sim_sectors, sim_continents = _compute_allocation(exclude_virtual=False)
+            sim_countries, sim_sectors, sim_continents = _compute_allocation(exclude_virtual=False, user_ids=user_ids)
             result["sim_countries"] = sim_countries
             result["sim_sectors"] = sim_sectors
             result["sim_continents"] = sim_continents
@@ -836,14 +858,15 @@ class StockHistoryView(APIView):
     def get(self, request):
         today = date.today()
         yesterday = today - timedelta(days=1)
+        user_ids = _parse_user_ids(request)
 
         # All stocks that have at least one non-virtual movement
-        stock_ids = Movement.objects.filter(virtual=False).values_list("stock_id", flat=True).distinct()
+        stock_ids = _filter_by_users(Movement.objects.filter(virtual=False), user_ids).values_list("stock_id", flat=True).distinct()
         stocks = Stock.objects.filter(id__in=stock_ids, ticker__isnull=False).exclude(ticker="")
 
         # Pre-load all non-virtual movements grouped by stock
         all_movements = (
-            Movement.objects.filter(stock__in=stocks, action__in=["BUY", "SELL"], virtual=False)
+            _filter_by_users(Movement.objects.filter(stock__in=stocks, action__in=["BUY", "SELL"], virtual=False), user_ids)
             .order_by("date")
             .values("stock_id", "date", "action", "quantity")
         )
@@ -982,7 +1005,7 @@ class StockHistoryView(APIView):
                 print(f"[StockHistory] Failed to fetch {stock.ticker}: {e}")
 
 
-def _compute_portfolio_history(stocks):
+def _compute_portfolio_history(stocks, user_ids=None):
     """
     Shared logic for computing daily market_value and net_investment across a set of stocks.
     Returns (all_dates, market_values, net_investments) as parallel lists.
@@ -991,7 +1014,7 @@ def _compute_portfolio_history(stocks):
     yesterday = today - timedelta(days=1)
 
     all_movements = (
-        Movement.objects.filter(stock__in=stocks, action__in=["BUY", "SELL"], virtual=False)
+        _filter_by_users(Movement.objects.filter(stock__in=stocks, action__in=["BUY", "SELL"], virtual=False), user_ids)
         .order_by("date")
         .values("stock_id", "date", "action", "quantity", "unit_value")
     )
@@ -1130,10 +1153,11 @@ class PortfolioReturnHistoryView(APIView):
     """
 
     def get(self, request):
-        stock_ids = Movement.objects.filter(virtual=False).values_list("stock_id", flat=True).distinct()
+        user_ids = _parse_user_ids(request)
+        stock_ids = _filter_by_users(Movement.objects.filter(virtual=False), user_ids).values_list("stock_id", flat=True).distinct()
         stocks = Stock.objects.filter(id__in=stock_ids, ticker__isnull=False).exclude(ticker="")
 
-        all_dates, market_values, net_investments, stock_series = _compute_portfolio_history(stocks)
+        all_dates, market_values, net_investments, stock_series = _compute_portfolio_history(stocks, user_ids=user_ids)
         if not all_dates:
             return Response({"dates": [], "returns": [], "stocks": []})
 
@@ -1159,10 +1183,11 @@ class PortfolioGrossHistoryView(APIView):
     """
 
     def get(self, request):
-        stock_ids = Movement.objects.filter(virtual=False).values_list("stock_id", flat=True).distinct()
+        user_ids = _parse_user_ids(request)
+        stock_ids = _filter_by_users(Movement.objects.filter(virtual=False), user_ids).values_list("stock_id", flat=True).distinct()
         stocks = Stock.objects.filter(id__in=stock_ids, ticker__isnull=False).exclude(ticker="")
 
-        all_dates, market_values, net_investments, stock_series = _compute_portfolio_history(stocks)
+        all_dates, market_values, net_investments, stock_series = _compute_portfolio_history(stocks, user_ids=user_ids)
         if not all_dates:
             return Response({"dates": [], "values": [], "stocks": []})
 
@@ -1172,4 +1197,16 @@ class PortfolioGrossHistoryView(APIView):
             "dates": [d.isoformat() for d in all_dates],
             "values": values,
             "stocks": stock_series,
+        })
+
+
+class UsersListView(APIView):
+    """Simple list of users with integer IDs for filtering."""
+
+    def get(self, request):
+        current_user_id = request.user.id if request.user.is_authenticated else None
+        users = User.objects.filter(is_active=True).order_by("first_name")
+        return Response({
+            "users": [{"id": u.id, "name": u.first_name} for u in users],
+            "current_user_id": current_user_id,
         })

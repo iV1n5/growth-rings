@@ -12,6 +12,7 @@ import dayjs from "dayjs";
 import { Switch, Tag, Tooltip, Typography } from "antd";
 import { SparkLineChart } from "@mui/x-charts";
 import { usePrivacy } from "../../hooks/privacyContext";
+import { useUserFilter } from "../../hooks/userFilterContext";
 import PercentIcon from "@mui/icons-material/Percent";
 
 const { Text } = Typography;
@@ -49,13 +50,14 @@ export default function Performance() {
   const [byPlatform, setByPlatform] = useState(false);
   const [includeVirtual, setIncludeVirtual] = useState(false);
   const { formatMoney } = usePrivacy();
+  const { selectedUserIds } = useUserFilter();
 
   const fetchData = useCallback(async () => {
     setLoading(true);
 
     try {
       const response = await axiosService.get(API_ENDPOINTS.list, {
-        params: { by_platform: byPlatform, include_virtual: includeVirtual },
+        params: { by_platform: byPlatform, include_virtual: includeVirtual, user_ids: selectedUserIds.join(",") },
       });
       setData(response.data);
     } catch (error) {
@@ -63,7 +65,7 @@ export default function Performance() {
     } finally {
       setLoading(false);
     }
-  }, [byPlatform, includeVirtual]);
+  }, [byPlatform, includeVirtual, selectedUserIds]);
 
   useEffect(() => {
     fetchData();

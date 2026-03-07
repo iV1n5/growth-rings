@@ -606,15 +606,17 @@ export const useEditableTable = ({
       console.log("🔍 SAVE - Current record for customSave:", currentRecord);
       
       try {
-        transformedRow = customSave(transformedRow, currentRecord);
+        transformedRow = await customSave(transformedRow, currentRecord);
         console.log("✅ SAVE - Custom save function successful");
         console.log("🔍 SAVE - Output from customSave:", transformedRow);
         console.log("🔍 SAVE - CustomSave output keys:", Object.keys(transformedRow));
       } catch (customSaveError) {
         console.log("❌ SAVE - Custom save function error:", customSaveError);
-        console.log("❌ SAVE - Custom save error message:", customSaveError.message);
-        console.log("❌ SAVE - Custom save error stack:", customSaveError.stack);
-        
+
+        if (customSaveError.cancelled) {
+          return;
+        }
+
         message.open({
           content: customSaveError.message,
           duration: 6,

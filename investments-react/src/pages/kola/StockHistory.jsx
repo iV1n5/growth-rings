@@ -3,6 +3,7 @@ import axiosService from "../../helpers/axios";
 import { Spin, Segmented } from "antd";
 import { LineChart } from "@mui/x-charts";
 import AreaChartIcon from "@mui/icons-material/AreaChart";
+import { useUserFilter } from "../../hooks/userFilterContext";
 
 const COLORS = [
   "#2196f3", "#e91e63", "#4caf50", "#ff9800", "#9c27b0",
@@ -27,11 +28,12 @@ export default function StockHistory() {
   const [range, setRange] = useState("1Y");
   const [selectedStocks, setSelectedStocks] = useState(null); // null = all selected
   const [highlightedId, setHighlightedId] = useState(null);
+  const { userIdsParam } = useUserFilter();
 
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await axiosService.get("nala/api/stock-history/");
+      const response = await axiosService.get(`nala/api/stock-history/?${userIdsParam}`);
       setAllDates(response.data.dates || []);
       setAllSeries(response.data.series || []);
     } catch (error) {
@@ -39,7 +41,7 @@ export default function StockHistory() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [userIdsParam]);
 
   useEffect(() => {
     fetchData();

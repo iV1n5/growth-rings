@@ -194,6 +194,9 @@ class Movement(models.Model):
     action = models.CharField(max_length=10, choices=ActionType.choices)
     stock = models.ForeignKey("Stock", on_delete=models.CASCADE)
     trading_platform = models.ForeignKey("TradingPlatform", on_delete=models.CASCADE)
+    user = models.ForeignKey(
+        "User", on_delete=models.CASCADE, null=True, blank=True
+    )
     quantity = models.DecimalField(max_digits=15, decimal_places=6)
     unit_value = models.DecimalField(max_digits=15, decimal_places=3)  # -/+
     fee = models.DecimalField(

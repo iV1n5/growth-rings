@@ -89,5 +89,16 @@ class MovementViewSet(viewsets.ModelViewSet):
     queryset = Movement.objects.all().order_by("-date")
     serializer_class = MovementSerializer
     filter_backends = [DateSearchFilter]
-    search_fields = ["stock__ticker", "stock__isin", "stock__name", "trading_platform__name", "action"]
+    search_fields = ["stock__ticker", "stock__isin", "stock__name", "trading_platform__name", "action", "user__first_name"]
     date_search_fields = ["date"]
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        raw = self.request.query_params.get("user_ids", "")
+        if raw:
+            try:
+                user_ids = [int(x) for x in raw.split(",") if x.strip()]
+                qs = qs.filter(user_id__in=user_ids)
+            except ValueError:
+                pass
+        return qs

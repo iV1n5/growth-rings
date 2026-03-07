@@ -11,6 +11,7 @@ import { message, Button, Modal, Table, InputNumber, DatePicker, Segmented, Tag 
 import PlaylistAddIcon from "@mui/icons-material/PlaylistAdd";
 import SwapHorizIcon from "@mui/icons-material/SwapHoriz";
 import { usePrivacy } from "../../hooks/privacyContext";
+import { useUserFilter } from "../../hooks/userFilterContext";
 
 const API_ENDPOINTS = {
   list: "nala/api/movements/",
@@ -35,13 +36,14 @@ export default function Movements() {
   const [investing, setInvesting] = useState(false);
   const [investDate, setInvestDate] = useState(dayjs());
   const { formatMoney } = usePrivacy();
+  const { selectedUserIds, currentUserId, users: allUsers } = useUserFilter();
 
   const fetchData = useCallback(async () => {
     setLoading(true);
 
     try {
       const [movementsRes, stocksRes, platformsRes] = await Promise.all([
-        axiosService.get(API_ENDPOINTS.list),
+        axiosService.get(API_ENDPOINTS.list, { params: { user_ids: selectedUserIds.join(",") } }),
         axiosService.get("nala/api/stocks/"),
         axiosService.get("nala/api/trading-platforms/"),
       ]);
@@ -53,7 +55,7 @@ export default function Movements() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [selectedUserIds]);
 
   useEffect(() => {
     fetchData();
@@ -228,6 +230,23 @@ export default function Movements() {
       showSorterTooltip: false,
     },
     {
+      title: "User",
+      dataIndex: "user",
+      key: "user",
+      inputType: "select",
+      defaultValue: currentUserId,
+      required: false,
+      width: "8em",
+      align: "center",
+      options: allUsers.map((u) => ({
+        value: u.id,
+        label: u.name,
+      })),
+      render: (_, record) => record.user_name || "",
+      sorter: createStringSorter("user_name"),
+      showSorterTooltip: false,
+    },
+    {
       title: "Quantity",
       dataIndex: "quantity",
       key: "quantity",
@@ -317,8 +336,28 @@ export default function Movements() {
     },
   ];
 
-  const customSave = useCallback((record) => {
+  const customSave = useCallback(async (record) => {
     const savedRecord = { ...record };
+
+    // Warn if creating/editing a movement for a different user
+    if (currentUserId && savedRecord.user && savedRecord.user !== currentUserId) {
+      const targetUser = allUsers.find((u) => u.id === savedRecord.user);
+      const targetName = targetUser?.name || `ID ${savedRecord.user}`;
+      await new Promise((resolve, reject) => {
+        Modal.confirm({
+          title: "Different user",
+          content: `This movement is for "${targetName}", not your account. Continue?`,
+          okText: "Continue",
+          cancelText: "Cancel",
+          onOk: resolve,
+          onCancel: () => {
+            const err = new Error("Save cancelled");
+            err.cancelled = true;
+            reject(err);
+          },
+        });
+      });
+    }
 
     // Check if both value and quantity are provided
     if (savedRecord.value && savedRecord.quantity) {
@@ -339,7 +378,7 @@ export default function Movements() {
     delete savedRecord.value;
 
     return savedRecord;
-  }, []);
+  }, [currentUserId, allUsers]);
 
   const filteredData = useMemo(() => {
     if (virtualFilter === "virtual") return data.filter((r) => r.virtual);
@@ -359,6 +398,7 @@ export default function Movements() {
           update: API_ENDPOINTS.update,
           delete: API_ENDPOINTS.delete,
         }}
+        baseParams={{ user_ids: selectedUserIds.join(",") }}
         initialData={filteredData}
         onDataChange={setData}
         loading={loading}

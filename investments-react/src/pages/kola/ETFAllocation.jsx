@@ -5,6 +5,7 @@ import SyncIcon from "@mui/icons-material/Sync";
 import ArrowDropUpIcon from "@mui/icons-material/ArrowDropUp";
 import ArrowDropDownIcon from "@mui/icons-material/ArrowDropDown";
 import PieChartIcon from "@mui/icons-material/PieChart";
+import { useUserFilter } from "../../hooks/userFilterContext";
 import { PieChart } from "@mui/x-charts";
 import dayjs from "dayjs";
 import relativeTime from "dayjs/plugin/relativeTime";
@@ -109,11 +110,13 @@ export default function ETFAllocation() {
   const [syncStockId, setSyncStockId] = useState(null);
   const [syncSource, setSyncSource] = useState("justetf");
 
+  const { userIdsParam } = useUserFilter();
+
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
       const [allocationRes, stocksRes, sourcesRes] = await Promise.all([
-        axiosService.get("nala/api/etf-allocation/"),
+        axiosService.get(`nala/api/etf-allocation/?${userIdsParam}`),
         axiosService.get("nala/api/stocks/"),
         axiosService.get("nala/api/sync-etf-allocations/"),
       ]);
@@ -132,7 +135,7 @@ export default function ETFAllocation() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [userIdsParam]);
 
   const handleSync = async () => {
     setSyncing(true);
