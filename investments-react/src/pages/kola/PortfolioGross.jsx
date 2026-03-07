@@ -1,6 +1,6 @@
-import React, { useState, useCallback, useEffect } from "react";
+import React, { useState, useCallback, useEffect, useMemo } from "react";
 import axiosService from "../../helpers/axios";
-import { Spin, Segmented } from "antd";
+import { Spin, Segmented, Select, Button } from "antd";
 import { LineChart } from "@mui/x-charts";
 import ShowChartIcon from "@mui/icons-material/ShowChart";
 
@@ -13,18 +13,25 @@ const RANGES = [
   { label: "All", months: null },
 ];
 
+const TYPE_LABELS = {
+  STOCK: "Stocks",
+  ETF: "ETF",
+  ETC: "ETC",
+};
+
 export default function PortfolioGross() {
   const [allDates, setAllDates] = useState([]);
-  const [allValues, setAllValues] = useState([]);
+  const [allStocks, setAllStocks] = useState([]);
   const [loading, setLoading] = useState(false);
   const [range, setRange] = useState("1Y");
+  const [selectedStockIds, setSelectedStockIds] = useState(null);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
       const response = await axiosService.get("nala/api/portfolio-gross-history/");
       setAllDates(response.data.dates || []);
-      setAllValues(response.data.values || []);
+      setAllStocks(response.data.stocks || []);
     } catch (error) {
       console.error("Failed to fetch portfolio gross:", error);
     } finally {
@@ -35,6 +42,49 @@ export default function PortfolioGross() {
   useEffect(() => {
     fetchData();
   }, [fetchData]);
+
+  // Initialize selection to all stocks
+  useEffect(() => {
+    if (allStocks.length > 0 && selectedStockIds === null) {
+      setSelectedStockIds(allStocks.map((s) => s.id));
+    }
+  }, [allStocks, selectedStockIds]);
+
+  const effectiveIds = selectedStockIds || [];
+
+  // Build grouped options
+  const selectOptions = useMemo(() => {
+    const groups = {};
+    allStocks.forEach((s) => {
+      const type = s.stock_type || "Other";
+      if (!groups[type]) groups[type] = [];
+      groups[type].push({ label: s.name, value: s.id });
+    });
+    return Object.entries(groups).map(([type, options]) => ({
+      label: TYPE_LABELS[type] || type,
+      options,
+    }));
+  }, [allStocks]);
+
+  // Compute aggregated gross values from selected stocks
+  const { allValues } = useMemo(() => {
+    if (!allStocks.length || !effectiveIds.length) return { allValues: [] };
+    const selected = allStocks.filter((s) => effectiveIds.includes(s.id));
+    if (!selected.length) return { allValues: [] };
+
+    const len = allDates.length;
+    const values = [];
+    for (let i = 0; i < len; i++) {
+      let totalMv = 0;
+      let totalNi = 0;
+      for (const s of selected) {
+        totalMv += s.market_values[i] || 0;
+        totalNi += s.net_investments[i] || 0;
+      }
+      values.push(Math.round((totalMv - totalNi) * 100) / 100);
+    }
+    return { allValues: values };
+  }, [allDates, allStocks, effectiveIds]);
 
   // Filter by selected range
   const { dates, values } = (() => {
@@ -58,30 +108,38 @@ export default function PortfolioGross() {
   // Calculate where 0 sits in the data range for the gradient
   const minVal = values.length > 0 ? Math.min(...values) : 0;
   const maxVal = values.length > 0 ? Math.max(...values) : 0;
-  // SVG gradient goes top-to-bottom (0% = top = max, 100% = bottom = min)
   const range_ = maxVal - minVal || 1;
   const zeroStop = ((maxVal - 0) / range_) * 100;
 
   return (
     <div>
       <h1><ShowChartIcon sx={{ fontSize: 28, verticalAlign: "middle", mr: 1, mb: "2px" }} /> Assets Interest €</h1>
-      <div style={{ marginBottom: 16, display: "flex", alignItems: "center", gap: 16 }}>
+      <div style={{ marginBottom: 16, display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
         <Segmented
           options={RANGES.map((r) => r.label)}
           value={range}
           onChange={setRange}
         />
-        {currentValue !== null && (
-          <span style={{ color: currentValue >= 0 ? "#52c41a" : "#f5222d", fontSize: 13 }}>
-            Current:{" "}
-            <strong>
-              {currentValue >= 0 ? "+" : "-"}€ {Math.abs(currentValue).toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </strong>
-          </span>
-        )}
+        <Select
+          mode="multiple"
+          value={selectedStockIds || []}
+          onChange={(values) => setSelectedStockIds(values)}
+          options={selectOptions}
+          style={{ minWidth: 500, flex: 1, maxWidth: 700 }}
+          placeholder="Select assets..."
+          optionFilterProp="label"
+          allowClear
+        />
+        <Button
+          onClick={() => setSelectedStockIds(allStocks.map((s) => s.id))}
+          disabled={effectiveIds.length === allStocks.length}
+        >
+          Select All
+        </Button>
       </div>
       <Spin spinning={loading}>
-        {dates.length > 0 && values.length > 0 ? (
+        {dates.length > 0 && values.length > 0 && effectiveIds.length > 0 ? (
+          <>
           <LineChart
             height={480}
             series={[{
@@ -112,6 +170,7 @@ export default function PortfolioGross() {
               valueFormatter: (v) => `€ ${v.toLocaleString("it-IT")}`,
             }]}
             tooltip={{ trigger: "axis" }}
+            hideLegend
             sx={{
               "& .MuiAreaElement-root": {
                 fill: "url(#grossAreaGradient)",
@@ -138,10 +197,21 @@ export default function PortfolioGross() {
               </linearGradient>
             </defs>
           </LineChart>
+          {currentValue !== null && (
+            <div style={{ textAlign: "center", marginTop: 8 }}>
+              <span style={{ color: currentValue >= 0 ? "#52c41a" : "#f5222d", fontSize: 13 }}>
+                Current:{" "}
+                <strong>
+                  {currentValue >= 0 ? "+" : "-"}€ {Math.abs(currentValue).toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </strong>
+              </span>
+            </div>
+          )}
+          </>
         ) : (
           !loading && (
             <p style={{ color: "#888" }}>
-              No data yet. Make sure your stocks have tickers and movements recorded.
+              {effectiveIds.length === 0 ? "Select one or more assets to display the chart." : "No data yet. Make sure your stocks have tickers and movements recorded."}
             </p>
           )
         )}

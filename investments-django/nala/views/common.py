@@ -1055,6 +1055,10 @@ def _compute_portfolio_history(stocks):
         if cv is not None:
             current_values[stock.id] = float(cv)
 
+    # Per-stock series
+    per_stock_mv = {stock.id: [] for stock in stocks}
+    per_stock_ni = {stock.id: [] for stock in stocks}
+
     market_values = []
     net_investments = []
     last_date = all_dates[-1] if all_dates else None
@@ -1084,19 +1088,39 @@ def _compute_portfolio_history(stocks):
             if d in prices:
                 state["last_price"] = prices[d][0]
 
+            stock_mv = 0.0
+            stock_ni = 0.0
             if state["shares"] > 0:
                 if is_last and sid in current_values:
-                    total_market_value += state["shares"] * current_values[sid]
+                    stock_mv = state["shares"] * current_values[sid]
                 elif state["last_price"] is not None:
-                    total_market_value += state["shares"] * state["last_price"] * fx
+                    stock_mv = state["shares"] * state["last_price"] * fx
+                else:
+                    # No price data yet — use cost basis as proxy (assumes 0% return)
+                    stock_mv = state["total_bought"] - state["total_sold"]
 
-                net_inv = (state["total_bought"] - state["total_sold"])
-                total_net_investment += net_inv
+                stock_ni = state["total_bought"] - state["total_sold"]
+
+            per_stock_mv[sid].append(stock_mv)
+            per_stock_ni[sid].append(stock_ni)
+            total_market_value += stock_mv
+            total_net_investment += stock_ni
 
         market_values.append(total_market_value)
         net_investments.append(total_net_investment)
 
-    return all_dates, market_values, net_investments
+    stock_series = []
+    for stock in stocks:
+        sid = stock.id
+        stock_series.append({
+            "id": sid,
+            "name": stock.name or stock.ticker,
+            "stock_type": stock.stock_type,
+            "market_values": per_stock_mv[sid],
+            "net_investments": per_stock_ni[sid],
+        })
+
+    return all_dates, market_values, net_investments, stock_series
 
 
 class PortfolioReturnHistoryView(APIView):
@@ -1109,9 +1133,9 @@ class PortfolioReturnHistoryView(APIView):
         stock_ids = Movement.objects.filter(virtual=False).values_list("stock_id", flat=True).distinct()
         stocks = Stock.objects.filter(id__in=stock_ids, ticker__isnull=False).exclude(ticker="")
 
-        all_dates, market_values, net_investments = _compute_portfolio_history(stocks)
+        all_dates, market_values, net_investments, stock_series = _compute_portfolio_history(stocks)
         if not all_dates:
-            return Response({"dates": [], "returns": []})
+            return Response({"dates": [], "returns": [], "stocks": []})
 
         returns = []
         for mv, ni in zip(market_values, net_investments):
@@ -1124,6 +1148,7 @@ class PortfolioReturnHistoryView(APIView):
         return Response({
             "dates": [d.isoformat() for d in all_dates],
             "returns": returns,
+            "stocks": stock_series,
         })
 
 
@@ -1137,13 +1162,14 @@ class PortfolioGrossHistoryView(APIView):
         stock_ids = Movement.objects.filter(virtual=False).values_list("stock_id", flat=True).distinct()
         stocks = Stock.objects.filter(id__in=stock_ids, ticker__isnull=False).exclude(ticker="")
 
-        all_dates, market_values, net_investments = _compute_portfolio_history(stocks)
+        all_dates, market_values, net_investments, stock_series = _compute_portfolio_history(stocks)
         if not all_dates:
-            return Response({"dates": [], "values": []})
+            return Response({"dates": [], "values": [], "stocks": []})
 
         values = [round(mv - ni, 2) for mv, ni in zip(market_values, net_investments)]
 
         return Response({
             "dates": [d.isoformat() for d in all_dates],
             "values": values,
+            "stocks": stock_series,
         })
