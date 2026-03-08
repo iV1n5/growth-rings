@@ -33,15 +33,14 @@ export default function SavingsPerformance() {
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(false);
   const { formatMoney } = usePrivacy();
-  const { userIdsParam, loaded: usersLoaded } = useUserFilter();
+  const { effectiveUserIds } = useUserFilter();
 
   const fetchData = useCallback(async () => {
-    if (!usersLoaded) return;
     setLoading(true);
 
     try {
       const response = await axiosService.get(API_ENDPOINTS.list, {
-        params: { user_ids: userIdsParam },
+        params: { user_ids: effectiveUserIds.join(",") },
       });
       setData(response.data);
     } catch (error) {
@@ -49,7 +48,7 @@ export default function SavingsPerformance() {
     } finally {
       setLoading(false);
     }
-  }, [userIdsParam, usersLoaded]);
+  }, [effectiveUserIds]);
 
   useEffect(() => {
     fetchData();
