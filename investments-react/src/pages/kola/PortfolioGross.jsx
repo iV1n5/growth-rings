@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useEffect, useMemo } from "react";
 import axiosService from "../../helpers/axios";
-import { Spin, Segmented, Select, Button } from "antd";
+import { Spin, Segmented, Select } from "antd";
 import { LineChart } from "@mui/x-charts";
 import ShowChartIcon from "@mui/icons-material/ShowChart";
 import { useUserFilter } from "../../hooks/userFilterContext";
@@ -25,7 +25,7 @@ export default function PortfolioGross() {
   const [allStocks, setAllStocks] = useState([]);
   const [loading, setLoading] = useState(false);
   const [range, setRange] = useState("1Y");
-  const [selectedStockIds, setSelectedStockIds] = useState(null);
+  const [selectedStockIds, setSelectedStockIds] = useState([]);
   const { userIdsParam } = useUserFilter();
 
   const fetchData = useCallback(async () => {
@@ -45,14 +45,7 @@ export default function PortfolioGross() {
     fetchData();
   }, [fetchData]);
 
-  // Initialize selection to all stocks
-  useEffect(() => {
-    if (allStocks.length > 0 && selectedStockIds === null) {
-      setSelectedStockIds(allStocks.map((s) => s.id));
-    }
-  }, [allStocks, selectedStockIds]);
-
-  const effectiveIds = selectedStockIds || [];
+  const effectiveIds = selectedStockIds.length > 0 ? selectedStockIds : allStocks.map((s) => s.id);
 
   // Build grouped options
   const selectOptions = useMemo(() => {
@@ -124,20 +117,15 @@ export default function PortfolioGross() {
         />
         <Select
           mode="multiple"
-          value={selectedStockIds || []}
-          onChange={(values) => setSelectedStockIds(values)}
+          value={selectedStockIds}
+          onChange={setSelectedStockIds}
           options={selectOptions}
           style={{ minWidth: 500, flex: 1, maxWidth: 700 }}
-          placeholder="Select assets..."
+          placeholder="All assets"
           optionFilterProp="label"
           allowClear
+          maxTagCount="responsive"
         />
-        <Button
-          onClick={() => setSelectedStockIds(allStocks.map((s) => s.id))}
-          disabled={effectiveIds.length === allStocks.length}
-        >
-          Select All
-        </Button>
       </div>
       <Spin spinning={loading}>
         {dates.length > 0 && values.length > 0 && effectiveIds.length > 0 ? (

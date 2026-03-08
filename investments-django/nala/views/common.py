@@ -30,6 +30,17 @@ def _filter_by_users(queryset, user_ids):
     return queryset
 
 
+def _parse_platform_ids(request):
+    """Parse platform_ids from query params. Returns None if not specified (= all platforms)."""
+    raw = request.query_params.get("platform_ids", "")
+    if not raw:
+        return None
+    try:
+        return [int(x) for x in raw.split(",") if x.strip()]
+    except ValueError:
+        return None
+
+
 class PerformanceView(APIView):
     def get(self, request):
         # Get the by_platform parameter (defaults to True)
@@ -351,7 +362,10 @@ class PortfolioView(APIView):
         include_virtual = request.query_params.get("include_virtual", "false").lower() == "true"
 
         user_ids = _parse_user_ids(request)
+        platform_ids = _parse_platform_ids(request)
         base_movements = _filter_by_users(Movement.objects.all(), user_ids)
+        if platform_ids is not None:
+            base_movements = base_movements.filter(trading_platform_id__in=platform_ids)
         if not include_virtual:
             base_movements = base_movements.filter(virtual=False)
 
@@ -438,6 +452,11 @@ class PortfolioView(APIView):
 
             # Total interest = interest + dividends (net of taxes and fees)
             interest_value_net = interest_value_gross - tax_value - sum_fees + net_dividends
+            interest_percentage_gross = (
+                (interest_value_gross / net_investment * 100)
+                if net_investment > 0
+                else Decimal("0")
+            )
             interest_percentage_net = (
                 (interest_value_net / net_investment * 100)
                 if net_investment > 0
@@ -460,6 +479,7 @@ class PortfolioView(APIView):
                     "type": stock.stock_type,
                     "name": stock.name or stock.ticker,
                     "invested": float(net_investment),
+                    "interest_percentage_gross": float(interest_percentage_gross),
                     "interest_percentage_net": float(interest_percentage_net),
                     "interest_value_net": float(interest_value_net),
                     "current_value": float(current_value_net),
@@ -470,6 +490,8 @@ class PortfolioView(APIView):
 
         # --- Savings accounts (active only) ---
         savings_accounts = SavingsAccount.objects.select_related("trading_platform").all()
+        if platform_ids is not None:
+            savings_accounts = savings_accounts.filter(trading_platform_id__in=platform_ids)
 
         for sa in savings_accounts:
             amount = sa.amount
@@ -492,6 +514,9 @@ class PortfolioView(APIView):
             )
 
             interest_value_net = interest_value_gross - tax_value
+            interest_percentage_gross = (
+                (interest_value_gross / amount * 100) if amount > 0 else Decimal("0")
+            )
             interest_percentage_net = (
                 (interest_value_net / amount * 100) if amount > 0 else Decimal("0")
             )
@@ -506,6 +531,7 @@ class PortfolioView(APIView):
                     "type": "SAVINGS",
                     "name": sa.name,
                     "invested": float(amount),
+                    "interest_percentage_gross": float(interest_percentage_gross),
                     "interest_percentage_net": float(interest_percentage_net),
                     "interest_value_net": float(interest_value_net),
                     "current_value": float(total_value_net),

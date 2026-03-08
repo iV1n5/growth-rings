@@ -2,7 +2,7 @@ import React, { useState, useMemo, useCallback, useEffect } from "react";
 import { EditableTable } from "../../components/tables";
 import axiosService from "../../helpers/axios";
 import { createStringSorter, createNumberSorter } from "../../utils";
-import { Tag, Typography, Tooltip, Switch } from "antd";
+import { Tag, Typography, Tooltip, Switch, Select } from "antd";
 import { usePrivacy } from "../../hooks/privacyContext";
 import { useUserFilter } from "../../hooks/userFilterContext";
 import DashboardIcon from "@mui/icons-material/Dashboard";
@@ -46,24 +46,34 @@ const formatNumber = (value, decimals = 2) => {
 
 export default function Portfolio() {
   const [data, setData] = useState([]);
+  const [platforms, setPlatforms] = useState([]);
+  const [selectedPlatformIds, setSelectedPlatformIds] = useState([]);
   const [loading, setLoading] = useState(false);
   const [includeVirtual, setIncludeVirtual] = useState(false);
   const { formatMoney } = usePrivacy();
   const { selectedUserIds } = useUserFilter();
 
+  useEffect(() => {
+    axiosService.get("nala/api/trading-platforms/").then((res) => {
+      setPlatforms(res.data);
+    });
+  }, []);
+
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await axiosService.get(API_ENDPOINTS.list, {
-        params: { include_virtual: includeVirtual, user_ids: selectedUserIds.join(",") },
-      });
+      const params = { include_virtual: includeVirtual, user_ids: selectedUserIds.join(",") };
+      if (selectedPlatformIds.length > 0) {
+        params.platform_ids = selectedPlatformIds.join(",");
+      }
+      const response = await axiosService.get(API_ENDPOINTS.list, { params });
       setData(response.data);
     } catch (error) {
       console.error("Failed to fetch data:", error);
     } finally {
       setLoading(false);
     }
-  }, [includeVirtual, selectedUserIds]);
+  }, [includeVirtual, selectedUserIds, selectedPlatformIds]);
 
   useEffect(() => {
     fetchData();
@@ -101,9 +111,15 @@ export default function Portfolio() {
           acc.interest_value_net + (record.interest_value_net || 0),
         current_value: acc.current_value + (record.current_value || 0),
         weighted_return: acc.weighted_return + ((record.invested || 0) * (record.annualized_return || 0)),
+        weighted_gross: acc.weighted_gross + ((record.invested || 0) * (record.interest_percentage_gross || 0)),
       }),
-      { invested: 0, interest_value_net: 0, current_value: 0, weighted_return: 0 },
+      { invested: 0, interest_value_net: 0, current_value: 0, weighted_return: 0, weighted_gross: 0 },
     );
+
+    const totalInterestGross =
+      totals.invested > 0
+        ? totals.weighted_gross / totals.invested
+        : 0;
 
     const totalInterestPercentage =
       totals.invested > 0
@@ -115,6 +131,7 @@ export default function Portfolio() {
 
     return {
       invested: formatMoney(totals.invested, 2),
+      interest_percentage_gross: <Text type={totalInterestGross > 0 ? "success" : totalInterestGross < 0 ? "danger" : undefined}>{formatNumber(totalInterestGross, 2)} %</Text>,
       interest_percentage_net: <Text type={totalInterestPercentage > 0 ? "success" : totalInterestPercentage < 0 ? "danger" : undefined}>{formatNumber(totalInterestPercentage, 2)} %</Text>,
       interest_value_net: <Text type={totals.interest_value_net > 0 ? "success" : totals.interest_value_net < 0 ? "danger" : undefined}>{formatMoney(totals.interest_value_net, 2)}</Text>,
       current_value: formatMoney(totals.current_value, 2),
@@ -129,6 +146,7 @@ export default function Portfolio() {
         label: "Total",
         columns: [
           "invested",
+          "interest_percentage_gross",
           "interest_percentage_net",
           "interest_value_net",
           "current_value",
@@ -216,6 +234,16 @@ export default function Portfolio() {
       },
     },
     {
+      title: "% (Gross)",
+      dataIndex: "interest_percentage_gross",
+      key: "interest_percentage_gross",
+      width: "7em",
+      align: "right",
+      sorter: createNumberSorter("interest_percentage_gross"),
+      showSorterTooltip: false,
+      render: (value) => value ? <Text type={value > 0 ? "success" : value < 0 ? "danger" : undefined}>{formatNumber(value, 2)} %</Text> : "",
+    },
+    {
       title: "% (Net)",
       dataIndex: "interest_percentage_net",
       key: "interest_percentage_net",
@@ -253,13 +281,25 @@ export default function Portfolio() {
   return (
     <div>
       <h1><DashboardIcon sx={{ fontSize: 28, verticalAlign: "middle", mr: 1, mb: "2px" }} /> Portfolio</h1>
-      <div style={{ marginBottom: 16 }}>
-        <Switch
-          checked={includeVirtual}
-          onChange={(checked) => setIncludeVirtual(checked)}
-          size="small"
-        />{" "}
-        <span style={{ fontSize: 13, color: "#888" }}>Include Virtuals</span>
+      <div style={{ marginBottom: 16, display: "flex", alignItems: "center", gap: 16 }}>
+        <div>
+          <Switch
+            checked={includeVirtual}
+            onChange={(checked) => setIncludeVirtual(checked)}
+            size="small"
+          />{" "}
+          <span style={{ fontSize: 13, color: "#888" }}>Include Virtuals</span>
+        </div>
+        <Select
+          mode="multiple"
+          allowClear
+          placeholder="All platforms"
+          value={selectedPlatformIds}
+          onChange={setSelectedPlatformIds}
+          style={{ minWidth: 250 }}
+          options={platforms.map((p) => ({ value: p.id, label: p.name }))}
+          maxTagCount="responsive"
+        />
       </div>
       {distribution.length > 0 && (
         <div style={{ marginBottom: 24, width: "69em" }}>
