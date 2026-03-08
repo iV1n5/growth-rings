@@ -1,11 +1,10 @@
-import React, { useState, useMemo, useCallback, useEffect } from "react";
+import React, { useState, useCallback, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { EditableTable } from "../../components/tables";
 import axiosService from "../../helpers/axios";
-import { createStringSorter, createNumberSorter } from "../../utils";
-import { usePrivacy } from "../../hooks/privacyContext";
+import { createStringSorter } from "../../utils";
 import ToolTipIcon from "../../components/layout/ToolTipIcon";
-import { Button, Switch, Tag, Tooltip } from "antd";
+import { Button, Tag, Tooltip } from "antd";
 import PublicIcon from "@mui/icons-material/Public";
 import CategoryIcon from "@mui/icons-material/Category";
 
@@ -25,8 +24,6 @@ const API_ENDPOINTS = {
 export default function Stocks() {
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [showSavingPlan, setShowSavingPlan] = useState(false);
-  const { formatMoney } = usePrivacy();
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -44,10 +41,6 @@ export default function Stocks() {
   useEffect(() => {
     fetchData();
   }, [fetchData]);
-
-  const templateTotal = useMemo(() => {
-    return data.reduce((sum, s) => sum + (Number(s.template_value) || 0), 0);
-  }, [data]);
 
   const columns = [
     {
@@ -146,46 +139,7 @@ export default function Stocks() {
     //   sorter: createStringSorter("sector"),
     //   showSorterTooltip: false,
     // },
-    {
-      title: "Monthly",
-      dataIndex: "template_value",
-      key: "template_value",
-      inputType: "number",
-      required: false,
-      width: "8em",
-      align: "right",
-      suffix: "€",
-      sorter: createNumberSorter("template_value"),
-      showSorterTooltip: false,
-      render: (value) => (value ? formatMoney(value, 2) : ""),
-    },
-    {
-      title: "%",
-      dataIndex: "template_pct",
-      key: "template_pct",
-      width: "6em",
-      align: "right",
-      editable: false,
-      render: (_, record) => {
-        const val = Number(record.template_value) || 0;
-        if (!val || !templateTotal) return "";
-        return ((val / templateTotal) * 100).toFixed(1) + " %";
-      },
-    },
   ];
-
-  const visibleColumns = showSavingPlan
-    ? columns
-    : columns.filter((c) => c.key !== "template_value" && c.key !== "template_pct");
-
-  const summaryRows = useMemo(() => showSavingPlan ? [{
-    label: "Total",
-    columns: ["template_value", "template_pct"],
-    data: {
-      template_value: templateTotal ? formatMoney(templateTotal, 2) : "",
-      template_pct: "100.0 %",
-    },
-  }] : [], [templateTotal, formatMoney, showSavingPlan]);
 
   return (
     <div>
@@ -197,17 +151,10 @@ export default function Stocks() {
         <Link to="/etfsectors/">
           <Button icon={<CategoryIcon sx={{ fontSize: 16 }} />}>Sectors</Button>
         </Link>
-        <Switch
-          checked={showSavingPlan}
-          onChange={setShowSavingPlan}
-          size="small"
-          style={{ marginLeft: 16 }}
-        />
-        <span style={{ fontSize: 13, color: "#888" }}>Saving Plan</span>
       </div>
       <div style={{ display: "inline-block" }}>
       <EditableTable
-        columns={visibleColumns}
+        columns={columns}
         apiEndpoints={{
           list: API_ENDPOINTS.list,
           create: API_ENDPOINTS.create,
@@ -225,9 +172,6 @@ export default function Stocks() {
         }}
         pagination={false}
         showSearchBar={true}
-        showSummary={showSavingPlan}
-        summaryRows={summaryRows}
-        summaryLabelColumnIndex={4}
       />
       </div>
     </div>

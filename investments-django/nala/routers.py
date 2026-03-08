@@ -7,6 +7,7 @@ from nala.viewsets import (
     TradingPlatformViewSet,
     StockViewSet,
     SavingsAccountViewSet,
+    StockTemplateViewSet,
     MovementViewSet,
     ETFCountryAllocationViewSet,
     ETFSectorAllocationViewSet,
@@ -25,6 +26,7 @@ router.register(r"auth/refresh", RefreshViewSet, basename="auth-refresh")
 router.register(r"trading-platforms", TradingPlatformViewSet)
 router.register(r"stocks", StockViewSet)
 router.register(r"savings-accounts", SavingsAccountViewSet)
+router.register(r"stock-templates", StockTemplateViewSet)
 router.register(r"movements", MovementViewSet)
 router.register(r"etf-country-allocations", ETFCountryAllocationViewSet)
 router.register(r"etf-sector-allocations", ETFSectorAllocationViewSet)

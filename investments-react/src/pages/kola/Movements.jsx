@@ -7,7 +7,7 @@ import {
   createDateSorter,
 } from "../../utils";
 import dayjs from "dayjs";
-import { message, Button, Modal, Table, InputNumber, DatePicker, Segmented, Tag } from "antd";
+import { message, Button, Modal, Table, InputNumber, DatePicker, Select, Segmented, Tag } from "antd";
 import PlaylistAddIcon from "@mui/icons-material/PlaylistAdd";
 import SwapHorizIcon from "@mui/icons-material/SwapHoriz";
 import { usePrivacy } from "../../hooks/privacyContext";
@@ -32,9 +32,11 @@ export default function Movements() {
   // Invest modal state
   const [investModalVisible, setInvestModalVisible] = useState(false);
   const [templateStocks, setTemplateStocks] = useState([]);
-  const [unitValues, setUnitValues] = useState({}); // stock_id -> unit_value
+  const [unitValues, setUnitValues] = useState({}); // template_id -> unit_value
   const [investing, setInvesting] = useState(false);
   const [investDate, setInvestDate] = useState(dayjs());
+  const [investUserId, setInvestUserId] = useState(null);
+  const [investPlatformId, setInvestPlatformId] = useState(null);
   const { formatMoney } = usePrivacy();
   const { effectiveUserIds, currentUserId, users: allUsers } = useUserFilter();
 
@@ -66,20 +68,39 @@ export default function Movements() {
     [platforms],
   );
 
+  const fetchTemplates = useCallback(async (userId, platformId) => {
+    if (!userId || !platformId) {
+      setTemplateStocks([]);
+      return;
+    }
+    try {
+      const res = await axiosService.get("nala/api/stock-templates/", {
+        params: { user_ids: String(userId), platform_ids: String(platformId) },
+      });
+      setTemplateStocks(res.data);
+    } catch (error) {
+      console.error("Failed to fetch templates:", error);
+      setTemplateStocks([]);
+    }
+  }, []);
+
   const openInvestModal = () => {
-    const withTemplate = stocks.filter((s) => s.template_value);
-    setTemplateStocks(withTemplate);
+    const defaultUser = currentUserId;
+    const defaultPlatform = tradeRepublicId;
+    setInvestUserId(defaultUser);
+    setInvestPlatformId(defaultPlatform);
     setUnitValues({});
     setInvestDate(dayjs());
     setInvestModalVisible(true);
+    fetchTemplates(defaultUser, defaultPlatform);
   };
 
   const handleInvest = async () => {
     const investments = templateStocks
-      .filter((s) => unitValues[s.id] && unitValues[s.id] > 0)
-      .map((s) => ({
-        stock_id: s.id,
-        unit_value: unitValues[s.id],
+      .filter((t) => unitValues[t.id] && unitValues[t.id] > 0)
+      .map((t) => ({
+        template_id: t.id,
+        unit_value: unitValues[t.id],
       }));
 
     if (investments.length === 0) {
@@ -92,6 +113,8 @@ export default function Movements() {
       const response = await axiosService.post(BULK_INVEST_API, {
         investments,
         date: investDate.format("YYYY-MM-DD"),
+        user_id: investUserId,
+        platform_id: investPlatformId,
       });
       message.success(`${response.data.count} movements created`);
       setInvestModalVisible(false);
@@ -107,15 +130,14 @@ export default function Movements() {
   const investColumns = [
     {
       title: "Stock",
-      dataIndex: "name",
-      key: "name",
-      // width: "8em",
-      render: (value, record) => value || record.ticker,
+      dataIndex: "stock_name",
+      key: "stock_name",
+      render: (value, record) => value || record.stock_ticker,
     },
     {
       title: "Value",
-      dataIndex: "template_value",
-      key: "template_value",
+      dataIndex: "value",
+      key: "value",
       width: "8em",
       align: "right",
       render: (value) => formatMoney(value, 2),
@@ -154,7 +176,7 @@ export default function Movements() {
       render: (_, record) => {
         const uv = unitValues[record.id];
         if (!uv || uv <= 0) return "";
-        return (Number(record.template_value) / uv).toFixed(6);
+        return (Number(record.value) / uv).toFixed(6);
       },
     },
   ];
@@ -454,13 +476,41 @@ export default function Movements() {
           </Button>,
         ]}
       >
-        <div style={{ marginBottom: 16 }}>
-          <span style={{ marginRight: 8 }}>Date:</span>
-          <DatePicker
-            value={investDate}
-            onChange={(date) => setInvestDate(date)}
-            format="DD.MM.YYYY"
-          />
+        <div style={{ marginBottom: 16, display: "flex", gap: 16, flexWrap: "wrap", alignItems: "center" }}>
+          <div>
+            <span style={{ marginRight: 8 }}>Date:</span>
+            <DatePicker
+              value={investDate}
+              onChange={(date) => setInvestDate(date)}
+              format="DD.MM.YYYY"
+            />
+          </div>
+          <div>
+            <span style={{ marginRight: 8 }}>User:</span>
+            <Select
+              value={investUserId}
+              onChange={(val) => {
+                setInvestUserId(val);
+                setUnitValues({});
+                fetchTemplates(val, investPlatformId);
+              }}
+              style={{ width: 140 }}
+              options={allUsers.map((u) => ({ value: u.id, label: u.name }))}
+            />
+          </div>
+          <div>
+            <span style={{ marginRight: 8 }}>Platform:</span>
+            <Select
+              value={investPlatformId}
+              onChange={(val) => {
+                setInvestPlatformId(val);
+                setUnitValues({});
+                fetchTemplates(investUserId, val);
+              }}
+              style={{ width: 160 }}
+              options={platforms.map((p) => ({ value: p.id, label: p.name }))}
+            />
+          </div>
         </div>
         <Table
           dataSource={templateStocks}

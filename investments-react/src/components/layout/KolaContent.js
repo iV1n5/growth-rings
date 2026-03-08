@@ -222,6 +222,14 @@ export default function KolaContent() {
               </ProtectedRoute>
             }
           />
+          <Route
+            path="/savingplan/"
+            element={
+              <ProtectedRoute>
+                <KolaPages.SAVINGPLAN />
+              </ProtectedRoute>
+            }
+          />
         </Routes>
       </Content>
       <KolaFooter />

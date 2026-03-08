@@ -11,3 +11,4 @@ export { default as ETFSECTORS } from "./ETFSectors";
 export { default as STOCKHISTORY } from "./StockHistory";
 export { default as PORTFOLIORETURN } from "./PortfolioReturn";
 export { default as PORTFOLIOGROSS } from "./PortfolioGross";
+export { default as SAVINGPLAN } from "./SavingPlan";

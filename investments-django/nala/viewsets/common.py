@@ -4,7 +4,7 @@ from django.db.models import Q
 from django.db.models.functions import Cast
 from django.db.models import CharField
 
-from nala.models import TradingPlatform, Stock, SavingsAccount, Movement, ETFCountryAllocation, ETFSectorAllocation
+from nala.models import TradingPlatform, Stock, SavingsAccount, StockTemplate, Movement, ETFCountryAllocation, ETFSectorAllocation
 
 
 class DateSearchFilter(SearchFilter):
@@ -41,6 +41,7 @@ from nala.serializers import (
     TradingPlatformSerializer,
     StockSerializer,
     SavingsAccountSerializer,
+    StockTemplateSerializer,
     MovementSerializer,
     ETFCountryAllocationSerializer,
     ETFSectorAllocationSerializer,
@@ -77,6 +78,31 @@ class SavingsAccountViewSet(viewsets.ModelViewSet):
             try:
                 user_ids = [int(x) for x in raw.split(",") if x.strip()]
                 qs = qs.filter(user_id__in=user_ids)
+            except ValueError:
+                pass
+        return qs
+
+
+class StockTemplateViewSet(viewsets.ModelViewSet):
+    queryset = StockTemplate.objects.select_related("stock", "user", "trading_platform").all()
+    serializer_class = StockTemplateSerializer
+    filter_backends = [SearchFilter]
+    search_fields = ["stock__name", "stock__ticker", "user__first_name", "trading_platform__name"]
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        raw = self.request.query_params.get("user_ids", "")
+        if raw:
+            try:
+                user_ids = [int(x) for x in raw.split(",") if x.strip()]
+                qs = qs.filter(user_id__in=user_ids)
+            except ValueError:
+                pass
+        raw_platform = self.request.query_params.get("platform_ids", "")
+        if raw_platform:
+            try:
+                platform_ids = [int(x) for x in raw_platform.split(",") if x.strip()]
+                qs = qs.filter(trading_platform_id__in=platform_ids)
             except ValueError:
                 pass
         return qs

@@ -13,6 +13,7 @@ import SavingsIcon from "@mui/icons-material/Savings";
 import PieChartIcon from "@mui/icons-material/PieChart";
 import ShowChartIcon from "@mui/icons-material/ShowChart";
 import AreaChartIcon from "@mui/icons-material/AreaChart";
+import EventRepeatIcon from "@mui/icons-material/EventRepeat";
 import PercentIcon from "@mui/icons-material/Percent";
 import SwapHorizIcon from "@mui/icons-material/SwapHoriz";
 import CategoryIcon from "@mui/icons-material/Category";
@@ -37,6 +38,12 @@ const items = [
         icon: <CategoryIcon />,
         permission: "",
         label: <Link to="stocks">Assets</Link>,
+      },
+      {
+        key: "saving-plan",
+        icon: <EventRepeatIcon />,
+        permission: "",
+        label: <Link to="/savingplan/">Saving Plan</Link>,
       },
       {
         key: "stocks-movements",

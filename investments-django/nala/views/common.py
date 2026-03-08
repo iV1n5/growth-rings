@@ -8,7 +8,7 @@ from rest_framework import status
 from decimal import Decimal
 import yfinance as yf
 from datetime import date, timedelta
-from ..models import Movement, Stock, SavingsAccount, TradingPlatform, ETFCountryAllocation, ETFSectorAllocation, StockPriceHistory, User
+from ..models import Movement, Stock, SavingsAccount, StockTemplate, TradingPlatform, ETFCountryAllocation, ETFSectorAllocation, StockPriceHistory, User
 from ..serializers import MovementSerializer
 
 
@@ -557,13 +557,34 @@ class BulkInvestView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        try:
-            platform = TradingPlatform.objects.get(name="Trade Republic")
-        except TradingPlatform.DoesNotExist:
+        user_id = request.data.get("user_id")
+        platform_id = request.data.get("platform_id")
+
+        if not platform_id:
             return Response(
-                {"error": "Trading platform 'Trade Republic' not found"},
+                {"error": "platform_id is required"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+
+        try:
+            platform = TradingPlatform.objects.get(id=platform_id)
+        except TradingPlatform.DoesNotExist:
+            return Response(
+                {"error": f"Trading platform {platform_id} not found"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        user = None
+        if user_id:
+            try:
+                user = User.objects.get(id=user_id)
+            except User.DoesNotExist:
+                return Response(
+                    {"error": f"User {user_id} not found"},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+        elif request.user.is_authenticated:
+            user = request.user
 
         date_str = request.data.get("date")
         if date_str:
@@ -576,34 +597,30 @@ class BulkInvestView(APIView):
         errors = []
 
         for item in investments:
-            stock_id = item.get("stock_id")
+            template_id = item.get("template_id")
             unit_value = item.get("unit_value")
 
-            if not stock_id or not unit_value:
-                errors.append(f"Missing stock_id or unit_value in item: {item}")
+            if not template_id or not unit_value:
+                errors.append(f"Missing template_id or unit_value in item: {item}")
                 continue
 
             try:
-                stock = Stock.objects.get(id=stock_id)
-            except Stock.DoesNotExist:
-                errors.append(f"Stock {stock_id} not found")
-                continue
-
-            if not stock.template_value:
-                errors.append(f"Stock {stock.name} has no template value")
+                template = StockTemplate.objects.select_related("stock").get(id=template_id)
+            except StockTemplate.DoesNotExist:
+                errors.append(f"StockTemplate {template_id} not found")
                 continue
 
             unit_value_decimal = Decimal(str(unit_value))
-            quantity = (stock.template_value / unit_value_decimal).quantize(
+            quantity = (template.value / unit_value_decimal).quantize(
                 Decimal("0.000001")
             )
 
             movement = Movement.objects.create(
                 date=invest_date,
                 action="BUY",
-                stock=stock,
+                stock=template.stock,
                 trading_platform=platform,
-                user=request.user if request.user.is_authenticated else None,
+                user=user,
                 quantity=quantity,
                 unit_value=unit_value_decimal,
                 fee=Decimal("0"),

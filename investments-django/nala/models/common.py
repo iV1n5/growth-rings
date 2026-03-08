@@ -29,7 +29,6 @@ class Stock(models.Model):
     isin = models.CharField(max_length=12, blank=True, null=True)
     name = models.CharField(max_length=100, blank=True, null=True)
     description = models.CharField(max_length=255, blank=True, null=True)
-    template_value = models.DecimalField(max_digits=15, decimal_places=2, blank=True, null=True)
     country = models.CharField(max_length=100, blank=True, null=True)
     sector = models.CharField(max_length=100, blank=True, null=True)
     last_etf_sync = models.DateTimeField(blank=True, null=True)
@@ -190,6 +189,19 @@ class ETFSectorAllocation(models.Model):
     )
     sector = models.CharField(max_length=100)
     percentage = models.DecimalField(max_digits=6, decimal_places=2)
+
+
+class StockTemplate(models.Model):
+    stock = models.ForeignKey("Stock", on_delete=models.CASCADE, related_name="templates")
+    user = models.ForeignKey("User", on_delete=models.CASCADE)
+    trading_platform = models.ForeignKey("TradingPlatform", on_delete=models.CASCADE)
+    value = models.DecimalField(max_digits=15, decimal_places=2)
+
+    class Meta:
+        unique_together = ("stock", "user", "trading_platform")
+
+    def __str__(self):
+        return f"{self.stock} - {self.user} - {self.trading_platform}: {self.value}"
 
 
 class Movement(models.Model):

@@ -237,7 +237,7 @@ export default function Portfolio() {
       title: "% (Gross)",
       dataIndex: "interest_percentage_gross",
       key: "interest_percentage_gross",
-      width: "7em",
+      width: "8em",
       align: "right",
       sorter: createNumberSorter("interest_percentage_gross"),
       showSorterTooltip: false,
