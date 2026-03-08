@@ -51,7 +51,7 @@ export default function Portfolio() {
   const [loading, setLoading] = useState(false);
   const [includeVirtual, setIncludeVirtual] = useState(false);
   const { formatMoney } = usePrivacy();
-  const { selectedUserIds } = useUserFilter();
+  const { effectiveUserIds } = useUserFilter();
 
   useEffect(() => {
     axiosService.get("nala/api/trading-platforms/").then((res) => {
@@ -62,7 +62,7 @@ export default function Portfolio() {
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
-      const params = { include_virtual: includeVirtual, user_ids: selectedUserIds.join(",") };
+      const params = { include_virtual: includeVirtual, user_ids: effectiveUserIds.join(",") };
       if (selectedPlatformIds.length > 0) {
         params.platform_ids = selectedPlatformIds.join(",");
       }
@@ -73,7 +73,7 @@ export default function Portfolio() {
     } finally {
       setLoading(false);
     }
-  }, [includeVirtual, selectedUserIds, selectedPlatformIds]);
+  }, [includeVirtual, effectiveUserIds, selectedPlatformIds]);
 
   useEffect(() => {
     fetchData();

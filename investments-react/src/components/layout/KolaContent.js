@@ -73,8 +73,9 @@ export default function KolaContent() {
               options={users.map((u) => ({ label: u.name, value: u.id }))}
               style={{ minWidth: 150 }}
               maxTagCount="responsive"
-              placeholder="Users..."
+              placeholder="All users"
               optionFilterProp="label"
+              allowClear
               suffixIcon={<PeopleIcon sx={{ fontSize: 16 }} />}
             />
           )}

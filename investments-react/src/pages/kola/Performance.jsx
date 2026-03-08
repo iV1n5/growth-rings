@@ -50,14 +50,14 @@ export default function Performance() {
   const [byPlatform, setByPlatform] = useState(false);
   const [includeVirtual, setIncludeVirtual] = useState(false);
   const { formatMoney } = usePrivacy();
-  const { selectedUserIds } = useUserFilter();
+  const { effectiveUserIds } = useUserFilter();
 
   const fetchData = useCallback(async () => {
     setLoading(true);
 
     try {
       const response = await axiosService.get(API_ENDPOINTS.list, {
-        params: { by_platform: byPlatform, include_virtual: includeVirtual, user_ids: selectedUserIds.join(",") },
+        params: { by_platform: byPlatform, include_virtual: includeVirtual, user_ids: effectiveUserIds.join(",") },
       });
       setData(response.data);
     } catch (error) {
@@ -65,7 +65,7 @@ export default function Performance() {
     } finally {
       setLoading(false);
     }
-  }, [byPlatform, includeVirtual, selectedUserIds]);
+  }, [byPlatform, includeVirtual, effectiveUserIds]);
 
   useEffect(() => {
     fetchData();

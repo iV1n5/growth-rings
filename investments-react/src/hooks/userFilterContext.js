@@ -19,12 +19,7 @@ export function UserFilterProvider({ children }) {
       const { users: userList, current_user_id } = res.data;
       setUsers(userList);
       setCurrentUserId(current_user_id);
-      // Default: select only the current logged-in user
-      if (current_user_id && userList.some((u) => u.id === current_user_id)) {
-        setSelectedUserIds([current_user_id]);
-      } else if (userList.length > 0) {
-        setSelectedUserIds(userList.map((u) => u.id));
-      }
+      // Default: empty selection = all users
     } catch (error) {
       console.error("Failed to fetch users:", error);
     } finally {
@@ -36,11 +31,12 @@ export function UserFilterProvider({ children }) {
     fetchUsers();
   }, [fetchUsers]);
 
-  // Query string fragment: "user_ids=1,2,3"
-  const userIdsParam = selectedUserIds.length > 0 ? `user_ids=${selectedUserIds.join(",")}` : "";
+  // When empty, resolve to all user IDs (empty = all users)
+  const effectiveUserIds = selectedUserIds.length > 0 ? selectedUserIds : users.map((u) => u.id);
+  const userIdsParam = effectiveUserIds.length > 0 ? `user_ids=${effectiveUserIds.join(",")}` : "";
 
   return (
-    <UserFilterContext.Provider value={{ users, selectedUserIds, setSelectedUserIds, currentUserId, loaded, userIdsParam }}>
+    <UserFilterContext.Provider value={{ users, selectedUserIds, setSelectedUserIds, effectiveUserIds, currentUserId, loaded, userIdsParam }}>
       {children}
     </UserFilterContext.Provider>
   );

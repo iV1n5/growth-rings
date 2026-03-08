@@ -36,14 +36,14 @@ export default function Movements() {
   const [investing, setInvesting] = useState(false);
   const [investDate, setInvestDate] = useState(dayjs());
   const { formatMoney } = usePrivacy();
-  const { selectedUserIds, currentUserId, users: allUsers } = useUserFilter();
+  const { effectiveUserIds, currentUserId, users: allUsers } = useUserFilter();
 
   const fetchData = useCallback(async () => {
     setLoading(true);
 
     try {
       const [movementsRes, stocksRes, platformsRes] = await Promise.all([
-        axiosService.get(API_ENDPOINTS.list, { params: { user_ids: selectedUserIds.join(",") } }),
+        axiosService.get(API_ENDPOINTS.list, { params: { user_ids: effectiveUserIds.join(",") } }),
         axiosService.get("nala/api/stocks/"),
         axiosService.get("nala/api/trading-platforms/"),
       ]);
@@ -55,7 +55,7 @@ export default function Movements() {
     } finally {
       setLoading(false);
     }
-  }, [selectedUserIds]);
+  }, [effectiveUserIds]);
 
   useEffect(() => {
     fetchData();
@@ -398,7 +398,7 @@ export default function Movements() {
           update: API_ENDPOINTS.update,
           delete: API_ENDPOINTS.delete,
         }}
-        baseParams={{ user_ids: selectedUserIds.join(",") }}
+        baseParams={{ user_ids: effectiveUserIds.join(",") }}
         initialData={filteredData}
         onDataChange={setData}
         loading={loading}
