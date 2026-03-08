@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useEffect, useMemo } from "react";
 import axiosService from "../../helpers/axios";
-import { Spin, Segmented, Select } from "antd";
+import { Spin, Segmented, Select, Switch } from "antd";
 import { LineChart } from "@mui/x-charts";
 import ShowChartIcon from "@mui/icons-material/ShowChart";
 import { useUserFilter } from "../../hooks/userFilterContext";
@@ -26,6 +26,7 @@ export default function PortfolioReturn() {
   const [loading, setLoading] = useState(false);
   const [range, setRange] = useState("1Y");
   const [selectedStockIds, setSelectedStockIds] = useState([]);
+  const [compareMode, setCompareMode] = useState(false);
   const { userIdsParam } = useUserFilter();
 
   const fetchData = useCallback(async () => {
@@ -62,10 +63,10 @@ export default function PortfolioReturn() {
   }, [allStocks]);
 
   // Compute aggregated returns from selected stocks
-  const { allReturns } = useMemo(() => {
-    if (!allStocks.length || !effectiveIds.length) return { allReturns: [] };
+  const allReturns = useMemo(() => {
+    if (!allStocks.length || !effectiveIds.length) return [];
     const selected = allStocks.filter((s) => effectiveIds.includes(s.id));
-    if (!selected.length) return { allReturns: [] };
+    if (!selected.length) return [];
 
     const len = allDates.length;
     const returns = [];
@@ -78,33 +79,68 @@ export default function PortfolioReturn() {
       }
       returns.push(totalNi > 0 ? Math.round(((totalMv - totalNi) / totalNi) * 10000) / 100 : 0);
     }
-    return { allReturns: returns };
+    return returns;
   }, [allDates, allStocks, effectiveIds]);
 
+  // Compute per-stock returns for compare mode
+  const perStockReturns = useMemo(() => {
+    if (!compareMode || !allStocks.length || !effectiveIds.length) return [];
+    const selected = allStocks.filter((s) => effectiveIds.includes(s.id));
+    return selected.map((s) => {
+      const len = allDates.length;
+      const returns = [];
+      for (let i = 0; i < len; i++) {
+        const mv = s.market_values[i] || 0;
+        const ni = s.net_investments[i] || 0;
+        returns.push(ni > 0 ? Math.round(((mv - ni) / ni) * 10000) / 100 : 0);
+      }
+      return { id: s.id, name: s.name, returns };
+    });
+  }, [compareMode, allDates, allStocks, effectiveIds]);
+
   // Filter by selected range
-  const { dates, returns } = (() => {
+  const rangeStartIdx = useMemo(() => {
     const months = RANGES.find((r) => r.label === range)?.months;
-    if (!months || allDates.length === 0) {
-      return { dates: allDates, returns: allReturns };
-    }
+    if (!months || allDates.length === 0) return 0;
     const cutoff = new Date();
     cutoff.setMonth(cutoff.getMonth() - months);
     const cutoffStr = cutoff.toISOString().slice(0, 10);
-    const startIdx = allDates.findIndex((d) => d >= cutoffStr);
-    if (startIdx === -1) return { dates: allDates, returns: allReturns };
-    return {
-      dates: allDates.slice(startIdx),
-      returns: allReturns.slice(startIdx),
-    };
-  })();
+    const idx = allDates.findIndex((d) => d >= cutoffStr);
+    return idx === -1 ? 0 : idx;
+  }, [allDates, range]);
+
+  const dates = allDates.slice(rangeStartIdx);
+  const returns = allReturns.slice(rangeStartIdx);
 
   const currentReturn = returns.length > 0 ? returns[returns.length - 1] : null;
 
-  // Calculate where 0% sits in the data range for the gradient
+  // Calculate where 0% sits in the data range for the gradient (aggregated mode only)
   const minVal = returns.length > 0 ? Math.min(...returns) : 0;
   const maxVal = returns.length > 0 ? Math.max(...returns) : 0;
   const range_ = maxVal - minVal || 1;
   const zeroStop = ((maxVal - 0) / range_) * 100;
+
+  // Build chart series
+  const COLORS = ["#1890ff", "#52c41a", "#faad14", "#f5222d", "#722ed1", "#13c2c2", "#eb2f96", "#fa8c16", "#2f54eb", "#a0d911"];
+  const chartSeries = useMemo(() => {
+    if (compareMode && perStockReturns.length > 0) {
+      return perStockReturns.map((s, idx) => ({
+        data: s.returns.slice(rangeStartIdx),
+        label: s.name,
+        showMark: false,
+        color: COLORS[idx % COLORS.length],
+        valueFormatter: (v) => v != null ? `${v.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} %` : "",
+      }));
+    }
+    return [{
+      data: returns,
+      label: "Return %",
+      area: true,
+      showMark: false,
+      color: "url(#returnLineGradient)",
+      valueFormatter: (v) => v != null ? `${v.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} %` : "",
+    }];
+  }, [compareMode, perStockReturns, returns, rangeStartIdx]);
 
   return (
     <div>
@@ -126,20 +162,21 @@ export default function PortfolioReturn() {
           allowClear
           maxTagCount="responsive"
         />
+        <div>
+          <Switch
+            checked={compareMode}
+            onChange={setCompareMode}
+            size="small"
+          />{" "}
+          <span style={{ fontSize: 13, color: "#888" }}>Compare</span>
+        </div>
       </div>
       <Spin spinning={loading}>
         {dates.length > 0 && returns.length > 0 && effectiveIds.length > 0 ? (
           <>
           <LineChart
             height={480}
-            series={[{
-              data: returns,
-              label: "Return %",
-              area: true,
-              showMark: false,
-              color: "url(#returnLineGradient)",
-              valueFormatter: (v) => v != null ? `${v.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} %` : "",
-            }]}
+            series={chartSeries}
             xAxis={[{
               data: dates,
               scaleType: "band",
@@ -160,8 +197,10 @@ export default function PortfolioReturn() {
               valueFormatter: (v) => `${v}%`,
             }]}
             tooltip={{ trigger: "axis" }}
-            hideLegend
-            sx={{
+            hideLegend={!compareMode}
+            sx={compareMode ? {
+              "& .MuiLineElement-root": { strokeWidth: 2 },
+            } : {
               "& .MuiAreaElement-root": {
                 fill: "url(#returnAreaGradient)",
                 fillOpacity: 0.3,
@@ -172,22 +211,24 @@ export default function PortfolioReturn() {
               },
             }}
           >
-            <defs>
-              <linearGradient id="returnAreaGradient" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#52c41a" />
-                <stop offset={`${zeroStop}%`} stopColor="#52c41a" stopOpacity={0.1} />
-                <stop offset={`${zeroStop}%`} stopColor="#f5222d" stopOpacity={0.1} />
-                <stop offset="100%" stopColor="#f5222d" />
-              </linearGradient>
-              <linearGradient id="returnLineGradient" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#52c41a" />
-                <stop offset={`${zeroStop}%`} stopColor="#a0d911" />
-                <stop offset={`${zeroStop}%`} stopColor="#fa8c16" />
-                <stop offset="100%" stopColor="#f5222d" />
-              </linearGradient>
-            </defs>
+            {!compareMode && (
+              <defs>
+                <linearGradient id="returnAreaGradient" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#52c41a" />
+                  <stop offset={`${zeroStop}%`} stopColor="#52c41a" stopOpacity={0.1} />
+                  <stop offset={`${zeroStop}%`} stopColor="#f5222d" stopOpacity={0.1} />
+                  <stop offset="100%" stopColor="#f5222d" />
+                </linearGradient>
+                <linearGradient id="returnLineGradient" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#52c41a" />
+                  <stop offset={`${zeroStop}%`} stopColor="#a0d911" />
+                  <stop offset={`${zeroStop}%`} stopColor="#fa8c16" />
+                  <stop offset="100%" stopColor="#f5222d" />
+                </linearGradient>
+              </defs>
+            )}
           </LineChart>
-          {currentReturn !== null && (
+          {!compareMode && currentReturn !== null && (
             <div style={{ textAlign: "center", marginTop: 8 }}>
               <span style={{ color: currentReturn >= 0 ? "#52c41a" : "#f5222d", fontSize: 13 }}>
                 Current:{" "}
