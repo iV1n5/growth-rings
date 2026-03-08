@@ -4,6 +4,7 @@ import axiosService from "../../helpers/axios";
 import { createStringSorter, createNumberSorter, createDateSorter } from "../../utils";
 import dayjs from "dayjs";
 import { usePrivacy } from "../../hooks/privacyContext";
+import { useUserFilter } from "../../hooks/userFilterContext";
 import FormatListNumberedIcon from "@mui/icons-material/FormatListNumbered";
 
 const API_ENDPOINTS = {
@@ -18,13 +19,14 @@ export default function SavingsAccounts() {
   const [platforms, setPlatforms] = useState([]);
   const [loading, setLoading] = useState(false);
   const { formatMoney } = usePrivacy();
+  const { effectiveUserIds, users: allUsers, currentUserId } = useUserFilter();
 
   const fetchData = useCallback(async () => {
     setLoading(true);
 
     try {
       const [accountsRes, platformsRes] = await Promise.all([
-        axiosService.get(API_ENDPOINTS.list),
+        axiosService.get(API_ENDPOINTS.list, { params: { user_ids: effectiveUserIds.join(",") } }),
         axiosService.get("nala/api/trading-platforms/"),
       ]);
       setData(accountsRes.data);
@@ -34,7 +36,7 @@ export default function SavingsAccounts() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [effectiveUserIds]);
 
   useEffect(() => {
     fetchData();
@@ -87,6 +89,23 @@ export default function SavingsAccounts() {
       })),
       render: (value, record) => record.trading_platform_name || value,
       sorter: createStringSorter("trading_platform_name"),
+      showSorterTooltip: false,
+    },
+    {
+      title: "User",
+      dataIndex: "user",
+      key: "user",
+      inputType: "select",
+      defaultValue: currentUserId,
+      required: false,
+      width: "8em",
+      align: "center",
+      options: allUsers.map((u) => ({
+        value: u.id,
+        label: u.name,
+      })),
+      render: (_, record) => record.user_name || "",
+      sorter: createStringSorter("user_name"),
       showSorterTooltip: false,
     },
     {
@@ -159,6 +178,7 @@ export default function SavingsAccounts() {
         }}
         pagination={false}
         showSearchBar={true}
+        baseParams={{ user_ids: effectiveUserIds.join(",") }}
       />
       </div>
     </div>

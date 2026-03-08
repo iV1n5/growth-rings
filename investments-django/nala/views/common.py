@@ -273,7 +273,10 @@ class PerformanceView(APIView):
 
 class SavingsPerformanceView(APIView):
     def get(self, request):
+        user_ids = _parse_user_ids(request)
         savings_accounts = SavingsAccount.objects.select_related("trading_platform").all()
+        if user_ids is not None:
+            savings_accounts = savings_accounts.filter(user_id__in=user_ids)
         today = timezone.now().date()
 
         performance_data = []
@@ -490,6 +493,8 @@ class PortfolioView(APIView):
 
         # --- Savings accounts (active only) ---
         savings_accounts = SavingsAccount.objects.select_related("trading_platform").all()
+        if user_ids is not None:
+            savings_accounts = savings_accounts.filter(user_id__in=user_ids)
         if platform_ids is not None:
             savings_accounts = savings_accounts.filter(trading_platform_id__in=platform_ids)
 

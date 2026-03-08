@@ -64,11 +64,22 @@ class StockViewSet(viewsets.ModelViewSet):
 
 
 class SavingsAccountViewSet(viewsets.ModelViewSet):
-    queryset = SavingsAccount.objects.all()
+    queryset = SavingsAccount.objects.select_related("trading_platform", "user").all()
     serializer_class = SavingsAccountSerializer
     filter_backends = [DateSearchFilter]
-    search_fields = ["name", "trading_platform__name"]
+    search_fields = ["name", "trading_platform__name", "user__first_name"]
     date_search_fields = ["start_date"]
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        raw = self.request.query_params.get("user_ids", "")
+        if raw:
+            try:
+                user_ids = [int(x) for x in raw.split(",") if x.strip()]
+                qs = qs.filter(user_id__in=user_ids)
+            except ValueError:
+                pass
+        return qs
 
 
 class ETFCountryAllocationViewSet(viewsets.ModelViewSet):

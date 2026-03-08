@@ -9,6 +9,7 @@ import {
 import dayjs from "dayjs";
 import { Progress, Tooltip, Typography } from "antd";
 import { usePrivacy } from "../../hooks/privacyContext";
+import { useUserFilter } from "../../hooks/userFilterContext";
 import PercentIcon from "@mui/icons-material/Percent";
 
 const { Text } = Typography;
@@ -32,19 +33,23 @@ export default function SavingsPerformance() {
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(false);
   const { formatMoney } = usePrivacy();
+  const { userIdsParam, loaded: usersLoaded } = useUserFilter();
 
   const fetchData = useCallback(async () => {
+    if (!usersLoaded) return;
     setLoading(true);
 
     try {
-      const response = await axiosService.get(API_ENDPOINTS.list);
+      const response = await axiosService.get(API_ENDPOINTS.list, {
+        params: { user_ids: userIdsParam },
+      });
       setData(response.data);
     } catch (error) {
       console.error("Failed to fetch data:", error);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [userIdsParam, usersLoaded]);
 
   useEffect(() => {
     fetchData();
