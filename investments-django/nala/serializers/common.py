@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from nala.models import TradingPlatform, Stock, SavingsAccount, StockTemplate, Movement, ETFCountryAllocation, ETFSectorAllocation
+from nala.models import TradingPlatform, Stock, SavingsAccount, StockTemplate, Movement, ETFCountryAllocation, ETFSectorAllocation, DataQualityLog
 
 
 class TradingPlatformSerializer(serializers.ModelSerializer):
@@ -66,6 +66,15 @@ class ETFSectorAllocationSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = ETFSectorAllocation
+        fields = "__all__"
+
+
+class DataQualityLogSerializer(serializers.ModelSerializer):
+    stock_name = serializers.CharField(source="stock.name", read_only=True, default="")
+    stock_ticker = serializers.CharField(source="stock.ticker", read_only=True, default="")
+
+    class Meta:
+        model = DataQualityLog
         fields = "__all__"
 
 

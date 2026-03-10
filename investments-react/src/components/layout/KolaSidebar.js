@@ -17,6 +17,7 @@ import EventRepeatIcon from "@mui/icons-material/EventRepeat";
 import PercentIcon from "@mui/icons-material/Percent";
 import SwapHorizIcon from "@mui/icons-material/SwapHoriz";
 import CategoryIcon from "@mui/icons-material/Category";
+import BugReportIcon from "@mui/icons-material/BugReport";
 
 const { Sider } = Layout;
 
@@ -108,6 +109,12 @@ const items = [
     icon: <AccountBalanceIcon />,
     permission: "",
     label: <Link to="tradingplatforms">Trading Platforms</Link>,
+  },
+  {
+    key: "data-quality-log",
+    icon: <BugReportIcon />,
+    permission: "",
+    label: <Link to="/dataqualitylog/">Data Quality Log</Link>,
   },
   // {
   //   key: "bonds",

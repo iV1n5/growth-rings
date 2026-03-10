@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useEffect } from "react";
 import axiosService from "../../helpers/axios";
-import { Spin, Segmented } from "antd";
+import { Spin, Segmented, notification } from "antd";
 import { LineChart } from "@mui/x-charts";
 import AreaChartIcon from "@mui/icons-material/AreaChart";
 import { useUserFilter } from "../../hooks/userFilterContext";
@@ -36,6 +36,15 @@ export default function StockHistory() {
       const response = await axiosService.get(`nala/api/stock-history/?${userIdsParam}`);
       setAllDates(response.data.dates || []);
       setAllSeries(response.data.series || []);
+      if (response.data.data_quality_warnings?.length) {
+        response.data.data_quality_warnings.forEach((w) => {
+          notification.warning({
+            message: "Data Quality Warning",
+            description: `${w.stock}${w.date ? ` (${w.date})` : ""}: ${w.message}`,
+            duration: 0,
+          });
+        });
+      }
     } catch (error) {
       console.error("Failed to fetch stock history:", error);
     } finally {

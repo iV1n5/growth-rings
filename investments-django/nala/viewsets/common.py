@@ -4,7 +4,7 @@ from django.db.models import Q
 from django.db.models.functions import Cast
 from django.db.models import CharField
 
-from nala.models import TradingPlatform, Stock, SavingsAccount, StockTemplate, Movement, ETFCountryAllocation, ETFSectorAllocation
+from nala.models import TradingPlatform, Stock, SavingsAccount, StockTemplate, Movement, ETFCountryAllocation, ETFSectorAllocation, DataQualityLog
 
 
 class DateSearchFilter(SearchFilter):
@@ -45,6 +45,7 @@ from nala.serializers import (
     MovementSerializer,
     ETFCountryAllocationSerializer,
     ETFSectorAllocationSerializer,
+    DataQualityLogSerializer,
 )
 
 
@@ -139,3 +140,11 @@ class MovementViewSet(viewsets.ModelViewSet):
             except ValueError:
                 pass
         return qs
+
+
+class DataQualityLogViewSet(viewsets.ModelViewSet):
+    queryset = DataQualityLog.objects.select_related("stock").all()
+    serializer_class = DataQualityLogSerializer
+    filter_backends = [DateSearchFilter]
+    search_fields = ["source", "stock__name", "stock__ticker", "severity", "message"]
+    date_search_fields = ["date", "timestamp"]

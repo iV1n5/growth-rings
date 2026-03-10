@@ -32,6 +32,7 @@ class Stock(models.Model):
     country = models.CharField(max_length=100, blank=True, null=True)
     sector = models.CharField(max_length=100, blank=True, null=True)
     last_etf_sync = models.DateTimeField(blank=True, null=True)
+    last_price_fetch = models.DateField(blank=True, null=True)
     tax_percentage = 0.26
 
     def __str__(self):
@@ -140,6 +141,22 @@ class Stock(models.Model):
 
         latest_movement = self.movement_set.order_by("-date").first()
         if latest_movement:
+            today = timezone.now().date()
+            DataQualityLog.objects.get_or_create(
+                source="price_fallback",
+                stock=self,
+                date=today,
+                defaults={
+                    "severity": DataQualityLog.Severity.INFO,
+                    "message": f"Using movement price for {self.ticker or self.name}: "
+                               f"{latest_movement.unit_value} from {latest_movement.date}",
+                    "details": {
+                        "movement_date": latest_movement.date.isoformat(),
+                        "unit_value": float(latest_movement.unit_value),
+                        "action": latest_movement.action,
+                    },
+                },
+            )
             return latest_movement.unit_value
 
         return None
@@ -202,6 +219,29 @@ class StockTemplate(models.Model):
 
     def __str__(self):
         return f"{self.stock} - {self.user} - {self.trading_platform}: {self.value}"
+
+
+class DataQualityLog(models.Model):
+    """Tracks data quality issues encountered during automated data ingestion."""
+
+    class Severity(models.TextChoices):
+        WARNING = "WARNING", "Warning"
+        ERROR = "ERROR", "Error"
+        INFO = "INFO", "Info"
+
+    timestamp = models.DateTimeField(auto_now_add=True)
+    source = models.CharField(max_length=100)  # e.g. "yahoo_finance"
+    stock = models.ForeignKey("Stock", on_delete=models.CASCADE, null=True, blank=True)
+    date = models.DateField(null=True, blank=True)  # the date of the affected data point
+    severity = models.CharField(max_length=10, choices=Severity.choices, default=Severity.WARNING)
+    message = models.TextField()
+    details = models.JSONField(null=True, blank=True)  # extra context (raw values, etc.)
+
+    class Meta:
+        ordering = ["-timestamp"]
+
+    def __str__(self):
+        return f"[{self.severity}] {self.source} - {self.message}"
 
 
 class Movement(models.Model):

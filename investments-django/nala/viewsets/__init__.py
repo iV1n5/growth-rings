@@ -7,4 +7,5 @@ from .common import (
     TradingPlatformViewSet,
     ETFCountryAllocationViewSet,
     ETFSectorAllocationViewSet,
+    DataQualityLogViewSet,
 )

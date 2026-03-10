@@ -230,6 +230,14 @@ export default function KolaContent() {
               </ProtectedRoute>
             }
           />
+          <Route
+            path="/dataqualitylog/"
+            element={
+              <ProtectedRoute>
+                <KolaPages.DATAQUALITYLOG />
+              </ProtectedRoute>
+            }
+          />
         </Routes>
       </Content>
       <KolaFooter />

@@ -7,4 +7,5 @@ from .common import (
     TradingPlatformSerializer,
     ETFCountryAllocationSerializer,
     ETFSectorAllocationSerializer,
+    DataQualityLogSerializer,
 )

@@ -8,7 +8,7 @@ from rest_framework import status
 from decimal import Decimal
 import yfinance as yf
 from datetime import date, timedelta
-from ..models import Movement, Stock, SavingsAccount, StockTemplate, TradingPlatform, ETFCountryAllocation, ETFSectorAllocation, StockPriceHistory, User
+from ..models import Movement, Stock, SavingsAccount, StockTemplate, TradingPlatform, ETFCountryAllocation, ETFSectorAllocation, StockPriceHistory, DataQualityLog, User
 from ..serializers import MovementSerializer
 
 
@@ -923,7 +923,7 @@ class StockHistoryView(APIView):
             movements_by_stock.setdefault(m["stock_id"], []).append(m)
 
         # Ensure price history is up to date for each stock
-        self._refresh_price_history(stocks, movements_by_stock, yesterday)
+        quality_logs = self._refresh_price_history(stocks, movements_by_stock, yesterday)
 
         # Determine the global date range (first movement → today)
         first_date = Movement.objects.filter(stock__in=stocks, virtual=False).aggregate(Min("date"))["date__min"]
@@ -1001,13 +1001,26 @@ class StockHistoryView(APIView):
                 "data": data,
             })
 
-        return Response({
+        response_data = {
             "dates": [d.isoformat() for d in all_dates],
             "series": series,
-        })
+        }
+        if quality_logs:
+            response_data["data_quality_warnings"] = [
+                {
+                    "stock": log.stock.name or log.stock.ticker,
+                    "date": log.date.isoformat() if log.date else None,
+                    "severity": log.severity,
+                    "message": log.message,
+                }
+                for log in quality_logs
+            ]
+        return Response(response_data)
 
     def _refresh_price_history(self, stocks, movements_by_stock, yesterday):
-        """Fetch and persist any missing price history for each stock."""
+        """Fetch and persist any missing price history for each stock.
+        Returns a list of DataQualityLog entries created during this refresh."""
+        quality_logs = []
         for stock in stocks:
             sid = stock.id
             stock_movements = movements_by_stock.get(sid, [])
@@ -1016,13 +1029,15 @@ class StockHistoryView(APIView):
 
             first_mov_date = stock_movements[0]["date"]
 
-            # Find latest date already cached
-            latest = (
-                StockPriceHistory.objects.filter(stock=stock)
-                .order_by("-date")
-                .values_list("date", flat=True)
-                .first()
-            )
+            # Use last_price_fetch if available, otherwise fall back to latest cached date
+            latest = stock.last_price_fetch
+            if not latest:
+                latest = (
+                    StockPriceHistory.objects.filter(stock=stock)
+                    .order_by("-date")
+                    .values_list("date", flat=True)
+                    .first()
+                )
 
             if latest and latest >= yesterday:
                 continue  # Already up to date
@@ -1042,7 +1057,22 @@ class StockHistoryView(APIView):
                     row_date = ts.date()
                     volume = int(row.get("Volume", 0))
                     if volume == 0:
-                        print(f"[StockHistory] Skipping {stock.ticker} {row_date}: volume=0, close={row['Close']}")
+                        log = DataQualityLog.objects.create(
+                            source="yahoo_finance",
+                            stock=stock,
+                            date=row_date,
+                            severity=DataQualityLog.Severity.WARNING,
+                            message=f"Skipped price for {stock.ticker}: volume=0",
+                            details={
+                                "close": round(float(row["Close"]), 4),
+                                "open": round(float(row.get("Open", 0)), 4),
+                                "high": round(float(row.get("High", 0)), 4),
+                                "low": round(float(row.get("Low", 0)), 4),
+                                "volume": volume,
+                                "currency": currency,
+                            },
+                        )
+                        quality_logs.append(log)
                         continue
                     rows.append(StockPriceHistory(
                         stock=stock,
@@ -1053,8 +1083,20 @@ class StockHistoryView(APIView):
 
                 if rows:
                     StockPriceHistory.objects.bulk_create(rows, ignore_conflicts=True)
+
+                # Mark fetch as complete up to yesterday, even if some rows were skipped
+                stock.last_price_fetch = yesterday
+                stock.save(update_fields=["last_price_fetch"])
             except Exception as e:
-                print(f"[StockHistory] Failed to fetch {stock.ticker}: {e}")
+                log = DataQualityLog.objects.create(
+                    source="yahoo_finance",
+                    stock=stock,
+                    date=None,
+                    severity=DataQualityLog.Severity.ERROR,
+                    message=f"Failed to fetch prices for {stock.ticker}: {e}",
+                )
+                quality_logs.append(log)
+        return quality_logs
 
 
 def _compute_portfolio_history(stocks, user_ids=None):
