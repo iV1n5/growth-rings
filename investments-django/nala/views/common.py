@@ -1040,6 +1040,10 @@ class StockHistoryView(APIView):
                 rows = []
                 for ts, row in hist.iterrows():
                     row_date = ts.date()
+                    volume = int(row.get("Volume", 0))
+                    if volume == 0:
+                        print(f"[StockHistory] Skipping {stock.ticker} {row_date}: volume=0, close={row['Close']}")
+                        continue
                     rows.append(StockPriceHistory(
                         stock=stock,
                         date=row_date,
