@@ -196,10 +196,12 @@ export default function PortfolioGross() {
               width: 80,
               valueFormatter: (v) => `€ ${v.toLocaleString("it-IT")}`,
             }]}
+            grid={{ horizontal: true }}
             tooltip={{ trigger: "axis" }}
             hideLegend={!compareMode}
             sx={compareMode ? {
               "& .MuiLineElement-root": { strokeWidth: 2 },
+              "& .MuiChartsGrid-horizontalLine": { stroke: "#e0e0e0", strokeWidth: 0.5 },
             } : {
               "& .MuiAreaElement-root": {
                 fill: "url(#grossAreaGradient)",
@@ -209,6 +211,7 @@ export default function PortfolioGross() {
                 stroke: "url(#grossLineGradient)",
                 strokeWidth: 2,
               },
+              "& .MuiChartsGrid-horizontalLine": { stroke: "#e0e0e0", strokeWidth: 0.5 },
             }}
           >
             {!compareMode && (

@@ -196,10 +196,12 @@ export default function PortfolioReturn() {
               width: 50,
               valueFormatter: (v) => `${v}%`,
             }]}
+            grid={{ horizontal: true }}
             tooltip={{ trigger: "axis" }}
             hideLegend={!compareMode}
             sx={compareMode ? {
               "& .MuiLineElement-root": { strokeWidth: 2 },
+              "& .MuiChartsGrid-horizontalLine": { stroke: "#e0e0e0", strokeWidth: 0.5 },
             } : {
               "& .MuiAreaElement-root": {
                 fill: "url(#returnAreaGradient)",
@@ -209,6 +211,7 @@ export default function PortfolioReturn() {
                 stroke: "url(#returnLineGradient)",
                 strokeWidth: 2,
               },
+              "& .MuiChartsGrid-horizontalLine": { stroke: "#e0e0e0", strokeWidth: 0.5 },
             }}
           >
             {!compareMode && (

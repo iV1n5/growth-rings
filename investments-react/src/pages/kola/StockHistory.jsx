@@ -143,6 +143,7 @@ export default function StockHistory() {
               },
             }]}
             yAxis={[{ width: 80, valueFormatter: (v) => `€ ${v.toLocaleString("it-IT")}` }]}
+            grid={{ horizontal: true }}
             tooltip={{ trigger: "axis" }}
             highlightedItem={highlightedId ? { seriesId: highlightedId } : null}
             onHighlightChange={(item) => setHighlightedId(item?.seriesId || null)}
@@ -154,6 +155,7 @@ export default function StockHistory() {
               "& .MuiLineElement-root": {
                 strokeWidth: 2,
               },
+              "& .MuiChartsGrid-horizontalLine": { stroke: "#e0e0e0", strokeWidth: 0.5 },
             }}
           />
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 8, justifyContent: "center" }}>
