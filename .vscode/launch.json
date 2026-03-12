@@ -160,6 +160,22 @@
       }
     },
     {
+      "name": "Python: Django Shell",
+      "type": "python",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/investments-django",
+      "program": "manage.py",
+      "args": [
+        "shell",
+      ],
+      "django": true,
+      "justMyCode": true,
+      "python": "${workspaceFolder}/.venv/bin/python3",
+      "windows": {
+        "python": "${workspaceFolder}\\.venv\\Scripts\\python.exe"
+      }
+    },
+    {
       "name": "Python: Solver",
       "type": "python",
       "request": "launch",

@@ -300,6 +300,15 @@ DATA_UPLOAD_MAX_MEMORY_SIZE = 10485760  # 10MB
 # Admin interface
 SILENCED_SYSTEM_CHECKS = ["security.W019"]
 
+# Email / SMTP settings — override in settings_local.py
+SMTP_SERVER = ""
+SMTP_PORT = 587
+SMTP_USERNAME = ""
+SMTP_PASSWORD = ""
+NOTIFICATION_EMAIL = (
+    ""  # Fallback recipient when a savings account has no associated user
+)
+
 # Try to import local settings
 try:
     from .settings_local import *

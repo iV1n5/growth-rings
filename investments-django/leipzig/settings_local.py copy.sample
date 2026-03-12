@@ -41,3 +41,10 @@ DEBUG = True
 # SECURE_SSL_REDIRECT = True
 # SESSION_COOKIE_SECURE = True
 # CSRF_COOKIE_SECURE = True
+
+# Mailgun SMTP — used by the savings account expiry notification task
+# SMTP_SERVER = "smtp.eu.mailgun.org"
+# SMTP_PORT = 587
+# SMTP_USERNAME = "..."   # your Mailgun SMTP login
+# SMTP_PASSWORD = "..."   # your Mailgun SMTP password
+# NOTIFICATION_EMAIL = ""  # fallback recipient (used when account has no user email)

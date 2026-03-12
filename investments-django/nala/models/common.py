@@ -106,9 +106,7 @@ class Stock(models.Model):
             # Fetch from Yahoo Finance
             stock = yf.Ticker(self.ticker)
             info = stock.info
-            price = info.get("currentPrice") or info.get(
-                "regularMarketPrice"
-            )
+            price = info.get("currentPrice") or info.get("regularMarketPrice")
             currency = info.get("currency", "EUR")
 
             if not price:
@@ -149,7 +147,7 @@ class Stock(models.Model):
                 defaults={
                     "severity": DataQualityLog.Severity.INFO,
                     "message": f"Using movement price for {self.ticker or self.name}: "
-                               f"{latest_movement.unit_value} from {latest_movement.date}",
+                    f"{latest_movement.unit_value} from {latest_movement.date}",
                     "details": {
                         "movement_date": latest_movement.date.isoformat(),
                         "unit_value": float(latest_movement.unit_value),
@@ -164,7 +162,10 @@ class Stock(models.Model):
 
 class StockPriceHistory(models.Model):
     """Persistent cache for historical daily closing prices fetched from Yahoo Finance."""
-    stock = models.ForeignKey("Stock", on_delete=models.CASCADE, related_name="price_history")
+
+    stock = models.ForeignKey(
+        "Stock", on_delete=models.CASCADE, related_name="price_history"
+    )
     date = models.DateField()
     close_price = models.DecimalField(max_digits=15, decimal_places=4)
     currency = models.CharField(max_length=10, default="EUR")
@@ -181,9 +182,7 @@ class SavingsAccount(models.Model):
     trading_platform = models.ForeignKey(
         "TradingPlatform", on_delete=models.CASCADE, blank=True, null=True
     )
-    user = models.ForeignKey(
-        "User", on_delete=models.CASCADE, null=True, blank=True
-    )
+    user = models.ForeignKey("User", on_delete=models.CASCADE, null=True, blank=True)
     amount = models.DecimalField(max_digits=15, decimal_places=2, default=0.0)
     yearly_interest_percentage = models.DecimalField(
         max_digits=5, decimal_places=4, default=0.0
@@ -209,7 +208,9 @@ class ETFSectorAllocation(models.Model):
 
 
 class StockTemplate(models.Model):
-    stock = models.ForeignKey("Stock", on_delete=models.CASCADE, related_name="templates")
+    stock = models.ForeignKey(
+        "Stock", on_delete=models.CASCADE, related_name="templates"
+    )
     user = models.ForeignKey("User", on_delete=models.CASCADE)
     trading_platform = models.ForeignKey("TradingPlatform", on_delete=models.CASCADE)
     value = models.DecimalField(max_digits=15, decimal_places=2)
@@ -232,10 +233,16 @@ class DataQualityLog(models.Model):
     timestamp = models.DateTimeField(auto_now_add=True)
     source = models.CharField(max_length=100)  # e.g. "yahoo_finance"
     stock = models.ForeignKey("Stock", on_delete=models.CASCADE, null=True, blank=True)
-    date = models.DateField(null=True, blank=True)  # the date of the affected data point
-    severity = models.CharField(max_length=10, choices=Severity.choices, default=Severity.WARNING)
+    date = models.DateField(
+        null=True, blank=True
+    )  # the date of the affected data point
+    severity = models.CharField(
+        max_length=10, choices=Severity.choices, default=Severity.WARNING
+    )
     message = models.TextField()
-    details = models.JSONField(null=True, blank=True)  # extra context (raw values, etc.)
+    details = models.JSONField(
+        null=True, blank=True
+    )  # extra context (raw values, etc.)
 
     class Meta:
         ordering = ["-timestamp"]
@@ -249,9 +256,7 @@ class Movement(models.Model):
     action = models.CharField(max_length=10, choices=ActionType.choices)
     stock = models.ForeignKey("Stock", on_delete=models.CASCADE)
     trading_platform = models.ForeignKey("TradingPlatform", on_delete=models.CASCADE)
-    user = models.ForeignKey(
-        "User", on_delete=models.CASCADE, null=True, blank=True
-    )
+    user = models.ForeignKey("User", on_delete=models.CASCADE, null=True, blank=True)
     quantity = models.DecimalField(max_digits=15, decimal_places=6)
     unit_value = models.DecimalField(max_digits=15, decimal_places=3)  # -/+
     fee = models.DecimalField(
