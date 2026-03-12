@@ -1,7 +1,7 @@
-import React, { useState, useCallback, useEffect } from "react";
+import React, { useState, useCallback, useEffect, useMemo } from "react";
 import axiosService from "../../helpers/axios";
-import { Spin, Segmented, notification } from "antd";
-import { LineChart } from "@mui/x-charts";
+import { Spin, Segmented, Switch, notification } from "antd";
+import { LineChart, ChartsReferenceLine } from "@mui/x-charts";
 import AreaChartIcon from "@mui/icons-material/AreaChart";
 import { useUserFilter } from "../../hooks/userFilterContext";
 
@@ -24,18 +24,24 @@ const RANGES = [
 export default function StockHistory() {
   const [allDates, setAllDates] = useState([]);
   const [allSeries, setAllSeries] = useState([]);
+  const [worldEvents, setWorldEvents] = useState([]);
   const [loading, setLoading] = useState(false);
   const [range, setRange] = useState("1Y");
-  const [selectedStocks, setSelectedStocks] = useState(null); // null = all selected
+  const [selectedStocks, setSelectedStocks] = useState(null);
   const [highlightedId, setHighlightedId] = useState(null);
+  const [showEvents, setShowEvents] = useState(true);
   const { userIdsParam } = useUserFilter();
 
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await axiosService.get(`nala/api/stock-history/?${userIdsParam}`);
+      const [response, eventsResponse] = await Promise.all([
+        axiosService.get(`nala/api/stock-history/?${userIdsParam}`),
+        axiosService.get("nala/api/world-events/"),
+      ]);
       setAllDates(response.data.dates || []);
       setAllSeries(response.data.series || []);
+      setWorldEvents(eventsResponse.data || []);
       if (response.data.data_quality_warnings?.length) {
         response.data.data_quality_warnings.forEach((w) => {
           notification.warning({
@@ -89,6 +95,19 @@ export default function StockHistory() {
     };
   })();
 
+  // Map world events to the closest available date in the visible range
+  const visibleEvents = useMemo(() => {
+    if (!dates.length || !worldEvents.length) return [];
+    return worldEvents
+      .filter(e => e.date >= dates[0] && e.date <= dates[dates.length - 1])
+      .map(e => ({
+        ...e,
+        closestDate: dates.reduce((prev, curr) =>
+          Math.abs(new Date(curr) - new Date(e.date)) < Math.abs(new Date(prev) - new Date(e.date)) ? curr : prev
+        ),
+      }));
+  }, [dates, worldEvents]);
+
   const total = dates.length > 0
     ? series.reduce((sum, s) => sum + (s.data[s.data.length - 1] || 0), 0)
     : 0;
@@ -102,14 +121,14 @@ export default function StockHistory() {
           value={range}
           onChange={setRange}
         />
-        {total > 0 && (
-          <span style={{ color: "#888", fontSize: 13 }}>
-            Current value:{" "}
-            <strong>
-              {total.toLocaleString("it-IT", { minimumFractionDigits: 0, maximumFractionDigits: 0 })} €
-            </strong>
-          </span>
-        )}
+        <div>
+          <Switch
+            checked={showEvents}
+            onChange={setShowEvents}
+            size="small"
+          />{" "}
+          <span style={{ fontSize: 13, color: "#888" }}>Events</span>
+        </div>
       </div>
       <Spin spinning={loading}>
         {dates.length > 0 && series.length > 0 ? (
@@ -157,7 +176,18 @@ export default function StockHistory() {
               },
               "& .MuiChartsGrid-horizontalLine": { stroke: "#e0e0e0", strokeWidth: 0.5 },
             }}
-          />
+          >
+            {showEvents && visibleEvents.map(e => (
+              <ChartsReferenceLine
+                key={e.date}
+                x={e.closestDate}
+                label={e.description}
+                labelAlign="start"
+                lineStyle={{ stroke: "#bbb", strokeDasharray: "4 2", strokeWidth: 1 }}
+                labelStyle={{ fill: "#bbb", fontSize: 10 }}
+              />
+            ))}
+          </LineChart>
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 8, justifyContent: "center" }}>
             {[...allSeries].sort((a, b) => (b.data[b.data.length - 1] || 0) - (a.data[a.data.length - 1] || 0)).map((s) => {
               const isActive = selectedStocks === null || selectedStocks.includes(s.id);
@@ -194,6 +224,16 @@ export default function StockHistory() {
               );
             })}
           </div>
+          {total > 0 && (
+            <div style={{ textAlign: "center", marginTop: 25 }}>
+              <span style={{ color: "#888", fontSize: 13 }}>
+                Current value:{" "}
+                <strong>
+                  {total.toLocaleString("it-IT", { minimumFractionDigits: 0, maximumFractionDigits: 0 })} €
+                </strong>
+              </span>
+            </div>
+          )}
           </>
         ) : (
           !loading && (

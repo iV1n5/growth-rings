@@ -18,6 +18,7 @@ import PercentIcon from "@mui/icons-material/Percent";
 import SwapHorizIcon from "@mui/icons-material/SwapHoriz";
 import CategoryIcon from "@mui/icons-material/Category";
 import BugReportIcon from "@mui/icons-material/BugReport";
+import WarningIcon from "@mui/icons-material/Warning";
 
 const { Sider } = Layout;
 
@@ -81,6 +82,12 @@ const items = [
         icon: <ShowChartIcon />,
         permission: "",
         label: <Link to="/portfoliogross/">Return €</Link>,
+      },
+      {
+        key: "world-events",
+        icon: <WarningIcon />,
+        permission: "",
+        label: <Link to="/worldevents/">World Events</Link>,
       },
     ],
   },

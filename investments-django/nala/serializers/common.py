@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from nala.models import TradingPlatform, Stock, SavingsAccount, StockTemplate, Movement, ETFCountryAllocation, ETFSectorAllocation, DataQualityLog
+from nala.models import TradingPlatform, Stock, SavingsAccount, StockTemplate, Movement, ETFCountryAllocation, ETFSectorAllocation, DataQualityLog, WorldEvent
 
 
 class TradingPlatformSerializer(serializers.ModelSerializer):
@@ -88,4 +88,10 @@ class MovementSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Movement
+        fields = "__all__"
+
+
+class WorldEventSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = WorldEvent
         fields = "__all__"

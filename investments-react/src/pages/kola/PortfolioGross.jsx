@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useEffect, useMemo } from "react";
 import axiosService from "../../helpers/axios";
 import { Spin, Segmented, Select, Switch } from "antd";
-import { LineChart } from "@mui/x-charts";
+import { LineChart, ChartsReferenceLine } from "@mui/x-charts";
 import ShowChartIcon from "@mui/icons-material/ShowChart";
 import { useUserFilter } from "../../hooks/userFilterContext";
 
@@ -23,18 +23,24 @@ const TYPE_LABELS = {
 export default function PortfolioGross() {
   const [allDates, setAllDates] = useState([]);
   const [allStocks, setAllStocks] = useState([]);
+  const [worldEvents, setWorldEvents] = useState([]);
   const [loading, setLoading] = useState(false);
   const [range, setRange] = useState("1Y");
   const [selectedStockIds, setSelectedStockIds] = useState([]);
   const [compareMode, setCompareMode] = useState(false);
+  const [showEvents, setShowEvents] = useState(true);
   const { userIdsParam } = useUserFilter();
 
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await axiosService.get(`nala/api/portfolio-gross-history/?${userIdsParam}`);
+      const [response, eventsResponse] = await Promise.all([
+        axiosService.get(`nala/api/portfolio-gross-history/?${userIdsParam}`),
+        axiosService.get("nala/api/world-events/"),
+      ]);
       setAllDates(response.data.dates || []);
       setAllStocks(response.data.stocks || []);
+      setWorldEvents(eventsResponse.data || []);
     } catch (error) {
       console.error("Failed to fetch portfolio gross:", error);
     } finally {
@@ -112,6 +118,19 @@ export default function PortfolioGross() {
   const dates = allDates.slice(rangeStartIdx);
   const values = allValues.slice(rangeStartIdx);
 
+  // Map world events to the closest available date in the visible range
+  const visibleEvents = useMemo(() => {
+    if (!dates.length || !worldEvents.length) return [];
+    return worldEvents
+      .filter(e => e.date >= dates[0] && e.date <= dates[dates.length - 1])
+      .map(e => ({
+        ...e,
+        closestDate: dates.reduce((prev, curr) =>
+          Math.abs(new Date(curr) - new Date(e.date)) < Math.abs(new Date(prev) - new Date(e.date)) ? curr : prev
+        ),
+      }));
+  }, [dates, worldEvents]);
+
   const currentValue = values.length > 0 ? values[values.length - 1] : null;
 
   // Calculate where 0 sits in the data range for the gradient (aggregated mode only)
@@ -169,6 +188,14 @@ export default function PortfolioGross() {
             size="small"
           />{" "}
           <span style={{ fontSize: 13, color: "#888" }}>Compare</span>
+        </div>
+        <div>
+          <Switch
+            checked={showEvents}
+            onChange={setShowEvents}
+            size="small"
+          />{" "}
+          <span style={{ fontSize: 13, color: "#888" }}>Events</span>
         </div>
       </div>
       <Spin spinning={loading}>
@@ -230,6 +257,16 @@ export default function PortfolioGross() {
                 </linearGradient>
               </defs>
             )}
+            {showEvents && visibleEvents.map(e => (
+              <ChartsReferenceLine
+                key={e.date}
+                x={e.closestDate}
+                label={e.description}
+                labelAlign="start"
+                lineStyle={{ stroke: "#bbb", strokeDasharray: "4 2", strokeWidth: 1 }}
+                labelStyle={{ fill: "#bbb", fontSize: 10 }}
+              />
+            ))}
           </LineChart>
           {!compareMode && currentValue !== null && (
             <div style={{ textAlign: "center", marginTop: 8 }}>

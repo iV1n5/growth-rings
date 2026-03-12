@@ -258,3 +258,14 @@ class Movement(models.Model):
         max_digits=15, decimal_places=2, blank=True, null=True
     )  # +
     virtual = models.BooleanField(default=False)
+
+
+class WorldEvent(models.Model):
+    date = models.DateField()
+    description = models.TextField()
+
+    class Meta:
+        ordering = ["-date"]
+
+    def __str__(self):
+        return f"{self.date} - {self.description[:50]}"

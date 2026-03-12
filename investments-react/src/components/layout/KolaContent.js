@@ -238,6 +238,14 @@ export default function KolaContent() {
               </ProtectedRoute>
             }
           />
+          <Route
+            path="/worldevents/"
+            element={
+              <ProtectedRoute>
+                <KolaPages.WORLDEVENTS />
+              </ProtectedRoute>
+            }
+          />
         </Routes>
       </Content>
       <KolaFooter />

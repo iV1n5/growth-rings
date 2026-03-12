@@ -8,4 +8,5 @@ from .common import (
     ETFCountryAllocationSerializer,
     ETFSectorAllocationSerializer,
     DataQualityLogSerializer,
+    WorldEventSerializer,
 )

@@ -8,4 +8,5 @@ from .common import (
     ETFCountryAllocationViewSet,
     ETFSectorAllocationViewSet,
     DataQualityLogViewSet,
+    WorldEventViewSet,
 )
