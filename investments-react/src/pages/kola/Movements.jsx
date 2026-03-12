@@ -189,7 +189,7 @@ export default function Movements() {
       inputType: "datepicker",
       defaultValue: () => dayjs().format("YYYY-MM-DD"),
       required: true,
-      width: "12em",
+      width: "10em",
       align: "center",
       sorter: createDateSorter("date"),
       defaultSortOrder: "descend",
@@ -202,7 +202,7 @@ export default function Movements() {
       key: "action",
       inputType: "select",
       required: true,
-      width: "10em",
+      width: "8em",
       align: "center",
       defaultValue: "BUY",
       options: [
@@ -224,7 +224,7 @@ export default function Movements() {
       key: "stock",
       inputType: "select",
       required: true,
-      width: "8em",
+      width: "10em",
       align: "left",
       options: stocks.map((stock) => ({
         value: stock.id,

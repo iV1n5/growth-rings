@@ -58,8 +58,8 @@ class Stock(models.Model):
             data = response.json()
             rate = data["rates"]["EUR"]
 
-            # Cache for 600 seconds (10 minute)
-            cache.set(cache_key, rate, 600)
+            # Cache for 900 seconds (15 minutes)
+            cache.set(cache_key, rate, 900)
 
             return Decimal(str(rate))
         except Exception:
@@ -114,8 +114,8 @@ class Stock(models.Model):
             if not price:
                 return None
 
-            # Cache for 600 seconds (10 minutes)
-            cache.set(cache_key, {"price": price, "currency": currency}, 600)
+            # Cache for 900 seconds (15 minutes)
+            cache.set(cache_key, {"price": price, "currency": currency}, 900)
 
             # Auto-fill country/sector if missing
             self._fill_country_sector_from_info(info)
