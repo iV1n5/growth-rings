@@ -3,6 +3,7 @@ import { EditableTable } from "../../components/tables";
 import axiosService from "../../helpers/axios";
 import { createStringSorter, createNumberSorter, createDateSorter } from "../../utils";
 import dayjs from "dayjs";
+import { Tag } from "antd";
 import { usePrivacy } from "../../hooks/privacyContext";
 import { useUserFilter } from "../../hooks/userFilterContext";
 import FormatListNumberedIcon from "@mui/icons-material/FormatListNumbered";
@@ -155,6 +156,26 @@ export default function SavingsAccounts() {
       showSorterTooltip: false,
       render: (value) =>
         value ? (Number(value) * 100).toFixed(2) + " %" : "",
+    },
+    {
+      title: "Status",
+      key: "status",
+      editable: false,
+      width: "8em",
+      align: "center",
+      sorter: (a, b) => {
+        const endA = dayjs(a.start_date).add(a.duration_months, "month");
+        const endB = dayjs(b.start_date).add(b.duration_months, "month");
+        return endA.isBefore(endB) ? -1 : 1;
+      },
+      showSorterTooltip: false,
+      render: (_, record) => {
+        const endDate = dayjs(record.start_date).add(record.duration_months, "month");
+        const isRunning = dayjs().isBefore(endDate);
+        return isRunning
+          ? <Tag color="green">Running</Tag>
+          : <Tag color="default">Completed</Tag>;
+      },
     },
   ];
 
