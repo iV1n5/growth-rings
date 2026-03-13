@@ -64,7 +64,10 @@ export default function KolaContent() {
       >
         {/* <Watch /> */}
 
-        <div className="header-language-login-right" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <div
+          className="header-language-login-right"
+          style={{ display: "flex", alignItems: "center", gap: 8 }}
+        >
           {users.length > 1 && (
             <Select
               mode="multiple"
@@ -219,6 +222,14 @@ export default function KolaContent() {
             element={
               <ProtectedRoute>
                 <KolaPages.PORTFOLIOGROSS />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/portfoliovalue/"
+            element={
+              <ProtectedRoute>
+                <KolaPages.PORTFOLIOVALUE />
               </ProtectedRoute>
             }
           />

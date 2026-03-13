@@ -18,6 +18,7 @@ import PercentIcon from "@mui/icons-material/Percent";
 import SwapHorizIcon from "@mui/icons-material/SwapHoriz";
 import CategoryIcon from "@mui/icons-material/Category";
 import BugReportIcon from "@mui/icons-material/BugReport";
+import StackedLineChartIcon from "@mui/icons-material/StackedLineChart";
 import WarningIcon from "@mui/icons-material/Warning";
 
 const { Sider } = Layout;
@@ -69,19 +70,25 @@ const items = [
         key: "stock-history",
         icon: <AreaChartIcon />,
         permission: "",
-        label: <Link to="/stockhistory/">History</Link>,
+        label: <Link to="/stockhistory/">History €</Link>,
       },
       {
-        key: "portfolio-return",
-        icon: <ShowChartIcon />,
+        key: "portfolio-value",
+        icon: <StackedLineChartIcon />,
         permission: "",
-        label: <Link to="/portfolioreturn/">Return %</Link>,
+        label: <Link to="/portfoliovalue/">Value €</Link>,
       },
       {
         key: "portfolio-gross",
         icon: <ShowChartIcon />,
         permission: "",
         label: <Link to="/portfoliogross/">Return €</Link>,
+      },
+      {
+        key: "portfolio-return",
+        icon: <ShowChartIcon />,
+        permission: "",
+        label: <Link to="/portfolioreturn/">Return %</Link>,
       },
       {
         key: "world-events",
