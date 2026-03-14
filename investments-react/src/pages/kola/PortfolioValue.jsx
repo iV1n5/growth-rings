@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useEffect, useMemo } from "react";
 import axiosService from "../../helpers/axios";
-import { Spin, Segmented, Select, Switch } from "antd";
+import { Spin, Segmented, Select, Switch, Divider } from "antd";
 import { LineChart, ChartsReferenceLine } from "@mui/x-charts";
 import StackedLineChartIcon from "@mui/icons-material/StackedLineChart";
 import { useUserFilter } from "../../hooks/userFilterContext";
@@ -34,31 +34,48 @@ export default function PortfolioValue() {
   const [selectedStockIds, setSelectedStockIds] = useState([]);
   const [showEvents, setShowEvents] = useState(true);
   const [zeroBase, setZeroBase] = useState(false);
+  const [selectedPlatformIds, setSelectedPlatformIds] = useState([]);
+  const [allPlatformSeries, setAllPlatformSeries] = useState([]);
+  const [platforms, setPlatforms] = useState([]);
+  const [compareAssets, setCompareAssets] = useState(false);
+  const [comparePlatforms, setComparePlatforms] = useState(false);
   const { userIdsParam } = useUserFilter();
 
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
+      const platformParam = selectedPlatformIds.length
+        ? selectedPlatformIds.map((id) => `platform_ids=${id}`).join("&")
+        : "";
       const [grossRes, eventsRes] = await Promise.all([
-        axiosService.get(`nala/api/portfolio-gross-history/?${userIdsParam}`),
+        axiosService.get(`nala/api/portfolio-gross-history/?${userIdsParam}${platformParam ? `&${platformParam}` : ""}`),
         axiosService.get("nala/api/world-events/"),
       ]);
       setAllDates(grossRes.data.dates || []);
       setAllStocks(grossRes.data.stocks || []);
+      setAllPlatformSeries(grossRes.data.platform_series || []);
+      setPlatforms(grossRes.data.platforms || []);
       setWorldEvents(eventsRes.data || []);
     } catch (error) {
       console.error("Failed to fetch portfolio value:", error);
     } finally {
       setLoading(false);
     }
-  }, [userIdsParam]);
+  }, [userIdsParam, selectedPlatformIds]);
 
   useEffect(() => {
     fetchData();
   }, [fetchData]);
 
-  const effectiveIds =
-    selectedStockIds.length > 0 ? selectedStockIds : allStocks.map((s) => s.id);
+  const effectiveIds = useMemo(
+    () => selectedStockIds.length > 0 ? selectedStockIds : allStocks.map((s) => s.id),
+    [selectedStockIds, allStocks]
+  );
+
+  const platformOptions = useMemo(
+    () => platforms.map((p) => ({ label: p.name, value: p.id })),
+    [platforms]
+  );
 
   const selectOptions = useMemo(() => {
     const groups = {};
@@ -94,20 +111,36 @@ export default function PortfolioValue() {
     return { allMarketValues: mvs, allNetInvestments: nis };
   }, [allDates, allStocks, effectiveIds]);
 
+  // First/last index where the filtered selection has any investment
+  const selectionStartIdx = useMemo(() => {
+    if (!allDates.length || !effectiveIds.length) return 0;
+    const selected = allStocks.filter((s) => effectiveIds.includes(s.id));
+    const idx = allDates.findIndex((_, i) => selected.some((s) => (s.net_investments[i] || 0) > 0));
+    return idx === -1 ? 0 : idx;
+  }, [allDates, allStocks, effectiveIds]);
+
+  const selectionEndIdx = useMemo(() => {
+    if (!allDates.length || !effectiveIds.length) return allDates.length;
+    const selected = allStocks.filter((s) => effectiveIds.includes(s.id));
+    let last = allDates.length - 1;
+    while (last > 0 && !selected.some((s) => (s.net_investments[last] || 0) > 0)) last--;
+    return last + 1;
+  }, [allDates, allStocks, effectiveIds]);
+
   // Filter by range
   const rangeStartIdx = useMemo(() => {
     const months = RANGES.find((r) => r.label === range)?.months;
-    if (!months || allDates.length === 0) return 0;
+    if (!months || allDates.length === 0) return selectionStartIdx;
     const cutoff = new Date();
     cutoff.setMonth(cutoff.getMonth() - months);
     const cutoffStr = cutoff.toISOString().slice(0, 10);
     const idx = allDates.findIndex((d) => d >= cutoffStr);
-    return idx === -1 ? 0 : idx;
-  }, [allDates, range]);
+    return Math.max(selectionStartIdx, idx === -1 ? 0 : idx);
+  }, [allDates, range, selectionStartIdx]);
 
-  const dates = allDates.slice(rangeStartIdx);
-  const marketValues = allMarketValues.slice(rangeStartIdx);
-  const netInvestments = allNetInvestments.slice(rangeStartIdx);
+  const dates = allDates.slice(rangeStartIdx, selectionEndIdx);
+  const marketValues = allMarketValues.slice(rangeStartIdx, selectionEndIdx);
+  const netInvestments = allNetInvestments.slice(rangeStartIdx, selectionEndIdx);
 
   // Split market value line into green (positive) and red (negative) segments.
   // At crossover points both series are pinned to ni (the grey baseline) so they
@@ -168,53 +201,91 @@ export default function PortfolioValue() {
       }));
   }, [dates, worldEvents]);
 
-  const chartSeries = [
-    {
-      id: "invested",
-      data: netInvestments,
-      label: "Invested",
-      area: true,
-      stack: "composition",
+  const COLORS = ["#1890ff", "#52c41a", "#faad14", "#f5222d", "#722ed1", "#13c2c2", "#eb2f96", "#fa8c16", "#2f54eb", "#a0d911"];
+
+  const perStockSeries = useMemo(() => {
+    if (!compareAssets || !allStocks.length || !effectiveIds.length) return [];
+    const selected = allStocks.filter((s) => effectiveIds.includes(s.id));
+    return selected.map((s, idx) => ({
+      id: `stock-${s.id}`,
+      label: s.name,
+      data: s.market_values.slice(rangeStartIdx, selectionEndIdx).map((mv, i) => {
+        const ni = s.net_investments[rangeStartIdx + i] || 0;
+        return ni > 0 ? Math.round(mv * 100) / 100 : null;
+      }),
       showMark: false,
-      color: "#bfbfbf",
+      color: COLORS[idx % COLORS.length],
       valueFormatter: fmt,
-    },
-    {
-      id: "gain",
-      data: positiveInterest,
-      area: true,
-      stack: "composition",
+    }));
+  }, [compareAssets, allStocks, effectiveIds, rangeStartIdx, selectionEndIdx]);
+
+  const perPlatformSeries = useMemo(() => {
+    if (!comparePlatforms || !allPlatformSeries.length) return [];
+    return allPlatformSeries.map((p, idx) => ({
+      id: `platform-${p.id}`,
+      label: p.name,
+      data: p.market_values.slice(rangeStartIdx, selectionEndIdx).map((mv, i) => {
+        const ni = p.net_investments[rangeStartIdx + i] || 0;
+        return ni > 0 ? Math.round(mv * 100) / 100 : null;
+      }),
       showMark: false,
-      color: "#52c41a",
+      color: COLORS[idx % COLORS.length],
       valueFormatter: fmt,
-    },
-    {
-      id: "loss",
-      data: negativeInterest,
-      area: true,
-      stack: "composition",
-      showMark: false,
-      color: "#f5222d",
-      valueFormatter: fmt,
-    },
-    // Crisp overlay lines — green when positive, red when negative
-    {
-      id: "mv-positive",
-      data: mvPositiveData,
-      color: "#52c41a",
-      area: false,
-      showMark: false,
-      valueFormatter: fmt,
-    },
-    {
-      id: "mv-negative",
-      data: mvNegativeData,
-      color: "#f5222d",
-      area: false,
-      showMark: false,
-      valueFormatter: fmt,
-    },
-  ];
+    }));
+  }, [comparePlatforms, allPlatformSeries, rangeStartIdx, selectionEndIdx]);
+
+  const isCompareMode = (compareAssets && perStockSeries.length > 0) || (comparePlatforms && perPlatformSeries.length > 0);
+
+  const chartSeries = useMemo(() => {
+    if (compareAssets && perStockSeries.length > 0) return perStockSeries;
+    if (comparePlatforms && perPlatformSeries.length > 0) return perPlatformSeries;
+    return [
+      {
+        id: "invested",
+        data: netInvestments,
+        label: "Invested",
+        area: true,
+        stack: "composition",
+        showMark: false,
+        color: "#bfbfbf",
+        valueFormatter: fmt,
+      },
+      {
+        id: "gain",
+        data: positiveInterest,
+        area: true,
+        stack: "composition",
+        showMark: false,
+        color: "#52c41a",
+        valueFormatter: fmt,
+      },
+      {
+        id: "loss",
+        data: negativeInterest,
+        area: true,
+        stack: "composition",
+        showMark: false,
+        color: "#f5222d",
+        valueFormatter: fmt,
+      },
+      {
+        id: "mv-positive",
+        data: mvPositiveData,
+        color: "#52c41a",
+        area: false,
+        showMark: false,
+        valueFormatter: fmt,
+      },
+      {
+        id: "mv-negative",
+        data: mvNegativeData,
+        color: "#f5222d",
+        area: false,
+        showMark: false,
+        valueFormatter: fmt,
+      },
+    ];
+  }, [compareAssets, comparePlatforms, perStockSeries, perPlatformSeries, netInvestments, positiveInterest, negativeInterest, mvPositiveData, mvNegativeData]);
 
   const hasData = dates.length > 0 && netInvestments.length > 0 && effectiveIds.length > 0;
 
@@ -226,45 +297,62 @@ export default function PortfolioValue() {
         />{" "}
         Portfolio Value €
       </h1>
-      <div
-        style={{
-          marginBottom: 16,
-          display: "flex",
-          alignItems: "center",
-          gap: 16,
-          flexWrap: "wrap",
-        }}
-      >
-        <Segmented
-          options={RANGES.map((r) => r.label)}
-          value={range}
-          onChange={setRange}
-        />
-        <Select
-          mode="multiple"
-          value={selectedStockIds}
-          onChange={setSelectedStockIds}
-          options={selectOptions}
-          style={{ minWidth: 250 }}
-          placeholder="All assets"
-          optionFilterProp="label"
-          allowClear
-          maxTagCount="responsive"
-        />
-        <div>
-          <Switch checked={showEvents} onChange={setShowEvents} size="small" />{" "}
-          <span style={{ fontSize: 13, color: "#888" }}>Events</span>
+      <div style={{ marginBottom: 16, display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", justifyContent: "space-between" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+          <Segmented
+            options={RANGES.map((r) => r.label)}
+            value={range}
+            onChange={setRange}
+          />
+          <Divider type="vertical" style={{ height: 24, margin: 0 }} />
+          <Select
+            mode="multiple"
+            value={selectedPlatformIds}
+            onChange={(ids) => { setSelectedPlatformIds(ids); setSelectedStockIds([]); }}
+            options={platformOptions}
+            style={{ minWidth: 160 }}
+            placeholder="All platforms"
+            optionFilterProp="label"
+            allowClear
+            maxTagCount="responsive"
+          />
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <Switch checked={comparePlatforms} onChange={setComparePlatforms} size="small" />
+            <span style={{ fontSize: 13, color: "#888" }}>Compare</span>
+          </div>
+          <Divider type="vertical" style={{ height: 24, margin: 0 }} />
+          <Select
+            mode="multiple"
+            value={selectedStockIds}
+            onChange={setSelectedStockIds}
+            options={selectOptions}
+            style={{ minWidth: 220 }}
+            placeholder="All assets"
+            optionFilterProp="label"
+            allowClear
+            maxTagCount="responsive"
+          />
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <Switch checked={compareAssets} onChange={setCompareAssets} size="small" />
+            <span style={{ fontSize: 13, color: "#888" }}>Compare</span>
+          </div>
         </div>
-        <div>
-          <Switch checked={zeroBase} onChange={setZeroBase} size="small" />{" "}
-          <span style={{ fontSize: 13, color: "#888" }}>Start from zero</span>
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <Switch checked={showEvents} onChange={setShowEvents} size="small" />
+            <span style={{ fontSize: 13, color: "#888" }}>Events</span>
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <Switch checked={zeroBase} onChange={setZeroBase} size="small" />
+            <span style={{ fontSize: 13, color: "#888" }}>Start from zero</span>
+          </div>
         </div>
       </div>
       <Spin spinning={loading}>
         {hasData ? (
           <>
             <LineChart
-              key={`${yBounds.min}-${yBounds.max}-${zeroBase}`}
+              key={`${yBounds.min}-${yBounds.max}-${zeroBase}-${compareAssets}-${comparePlatforms}`}
               height={480}
               series={chartSeries}
               xAxis={[
@@ -287,15 +375,22 @@ export default function PortfolioValue() {
               yAxis={[
                 {
                   width: 80,
-                  min: yBounds.min,
-                  max: yBounds.max,
+                  ...(isCompareMode
+                    ? { min: zeroBase ? 0 : undefined }
+                    : { min: yBounds.min, max: yBounds.max }),
                   valueFormatter: (v) => `€ ${v.toLocaleString("it-IT")}`,
                 },
               ]}
-              hideLegend
+              hideLegend={!isCompareMode}
+              slotProps={isCompareMode
+                ? { tooltip: { trigger: "axis" }, legend: { position: { vertical: "bottom", horizontal: "middle" }, padding: 0 } }
+                : { tooltip: { trigger: "none" } }
+              }
               grid={{ horizontal: true }}
-              slotProps={{ tooltip: { trigger: "none" } }}
-              sx={{
+              sx={isCompareMode ? {
+                "& .MuiLineElement-root": { strokeWidth: 2 },
+                "& .MuiChartsGrid-horizontalLine": { stroke: "#e0e0e0", strokeWidth: 0.5 },
+              } : {
                 "& .MuiAreaElement-series-invested": { fillOpacity: 0.2 },
                 "& .MuiAreaElement-series-gain": { fillOpacity: 0.35 },
                 "& .MuiAreaElement-series-loss": { fillOpacity: 0.5 },
@@ -328,7 +423,7 @@ export default function PortfolioValue() {
                   />
                 ))}
             </LineChart>
-            {currentMV != null && (
+            {!isCompareMode && currentMV != null && (
               <div style={{ textAlign: "center", marginTop: 8, fontSize: 13, color: "#888" }}>
                 Invested:{" "}
                 <strong>

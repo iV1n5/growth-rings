@@ -1473,20 +1473,61 @@ class PortfolioGrossHistoryView(APIView):
 
     def get(self, request):
         user_ids = _parse_user_ids(request)
-        stock_ids = (
+        platform_ids_param = request.GET.getlist("platform_ids")
+        platform_ids = [int(p) for p in platform_ids_param if p.isdigit()] or None
+
+        # Always return all platforms for the dropdown (unfiltered)
+        all_platform_qs = (
             _filter_by_users(Movement.objects.filter(virtual=False), user_ids)
-            .values_list("stock_id", flat=True)
+            .values("trading_platform_id", "trading_platform__name")
             .distinct()
         )
+        platforms = [
+            {"id": row["trading_platform_id"], "name": row["trading_platform__name"]}
+            for row in all_platform_qs
+        ]
+
+        base_movements = _filter_by_users(
+            Movement.objects.filter(virtual=False), user_ids
+        )
+        if platform_ids:
+            base_movements = base_movements.filter(trading_platform_id__in=platform_ids)
+        stock_ids = base_movements.values_list("stock_id", flat=True).distinct()
         stocks = Stock.objects.filter(id__in=stock_ids, ticker__isnull=False).exclude(
             ticker=""
         )
 
-        all_dates, market_values, net_investments, stock_series, _platform_series = (
-            _compute_portfolio_history(stocks, user_ids=user_ids)
+        all_dates, market_values, net_investments, stock_series, platform_series = (
+            _compute_portfolio_history(
+                stocks, user_ids=user_ids, platform_ids=platform_ids
+            )
         )
         if not all_dates:
-            return Response({"dates": [], "values": [], "stocks": []})
+            return Response(
+                {
+                    "dates": [],
+                    "values": [],
+                    "stocks": [],
+                    "platform_series": [],
+                    "platforms": platforms,
+                }
+            )
+
+        # Enrich stock_series with all platform_ids for each stock
+        platform_qs = (
+            _filter_by_users(
+                Movement.objects.filter(stock__in=stocks, virtual=False), user_ids
+            )
+            .values("stock_id", "trading_platform_id")
+            .distinct()
+        )
+        stock_platform_map = {}
+        for row in platform_qs:
+            stock_platform_map.setdefault(row["stock_id"], set()).add(
+                row["trading_platform_id"]
+            )
+        for s in stock_series:
+            s["platform_ids"] = list(stock_platform_map.get(s["id"], []))
 
         values = [round(mv - ni, 2) for mv, ni in zip(market_values, net_investments)]
 
@@ -1495,6 +1536,8 @@ class PortfolioGrossHistoryView(APIView):
                 "dates": [d.isoformat() for d in all_dates],
                 "values": values,
                 "stocks": stock_series,
+                "platform_series": platform_series,
+                "platforms": platforms,
             }
         )
 

@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useEffect, useMemo } from "react";
 import axiosService from "../../helpers/axios";
-import { Spin, Segmented, Select, Switch } from "antd";
+import { Spin, Segmented, Select, Switch, Divider } from "antd";
 import { LineChart, ChartsReferenceLine } from "@mui/x-charts";
 import ShowChartIcon from "@mui/icons-material/ShowChart";
 import { useUserFilter } from "../../hooks/userFilterContext";
@@ -27,32 +27,49 @@ export default function PortfolioGross() {
   const [loading, setLoading] = useState(false);
   const [range, setRange] = useState("1Y");
   const [selectedStockIds, setSelectedStockIds] = useState([]);
-  const [compareMode, setCompareMode] = useState(false);
   const [showEvents, setShowEvents] = useState(true);
+  const [selectedPlatformIds, setSelectedPlatformIds] = useState([]);
+  const [allPlatformSeries, setAllPlatformSeries] = useState([]);
+  const [platforms, setPlatforms] = useState([]);
+  const [compareAssets, setCompareAssets] = useState(false);
+  const [comparePlatforms, setComparePlatforms] = useState(false);
   const { userIdsParam } = useUserFilter();
 
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
+      const platformParam = selectedPlatformIds.length
+        ? selectedPlatformIds.map((id) => `platform_ids=${id}`).join("&")
+        : "";
       const [response, eventsResponse] = await Promise.all([
-        axiosService.get(`nala/api/portfolio-gross-history/?${userIdsParam}`),
+        axiosService.get(`nala/api/portfolio-gross-history/?${userIdsParam}${platformParam ? `&${platformParam}` : ""}`),
         axiosService.get("nala/api/world-events/"),
       ]);
       setAllDates(response.data.dates || []);
       setAllStocks(response.data.stocks || []);
+      setAllPlatformSeries(response.data.platform_series || []);
+      setPlatforms(response.data.platforms || []);
       setWorldEvents(eventsResponse.data || []);
     } catch (error) {
       console.error("Failed to fetch portfolio gross:", error);
     } finally {
       setLoading(false);
     }
-  }, [userIdsParam]);
+  }, [userIdsParam, selectedPlatformIds]);
 
   useEffect(() => {
     fetchData();
   }, [fetchData]);
 
-  const effectiveIds = selectedStockIds.length > 0 ? selectedStockIds : allStocks.map((s) => s.id);
+  const effectiveIds = useMemo(
+    () => selectedStockIds.length > 0 ? selectedStockIds : allStocks.map((s) => s.id),
+    [selectedStockIds, allStocks]
+  );
+
+  const platformOptions = useMemo(
+    () => platforms.map((p) => ({ label: p.name, value: p.id })),
+    [platforms]
+  );
 
   // Build grouped options
   const selectOptions = useMemo(() => {
@@ -83,14 +100,14 @@ export default function PortfolioGross() {
         totalMv += s.market_values[i] || 0;
         totalNi += s.net_investments[i] || 0;
       }
-      values.push(Math.round((totalMv - totalNi) * 100) / 100);
+      values.push(totalNi > 0 ? Math.round((totalMv - totalNi) * 100) / 100 : null);
     }
     return values;
   }, [allDates, allStocks, effectiveIds]);
 
-  // Compute per-stock gross values for compare mode
+  // Compute per-stock gross values for compare assets mode
   const perStockValues = useMemo(() => {
-    if (!compareMode || !allStocks.length || !effectiveIds.length) return [];
+    if (!compareAssets || !allStocks.length || !effectiveIds.length) return [];
     const selected = allStocks.filter((s) => effectiveIds.includes(s.id));
     return selected.map((s) => {
       const len = allDates.length;
@@ -98,25 +115,56 @@ export default function PortfolioGross() {
       for (let i = 0; i < len; i++) {
         const mv = s.market_values[i] || 0;
         const ni = s.net_investments[i] || 0;
-        values.push(Math.round((mv - ni) * 100) / 100);
+        values.push(ni > 0 ? Math.round((mv - ni) * 100) / 100 : null);
       }
       return { id: s.id, name: s.name, values };
     });
-  }, [compareMode, allDates, allStocks, effectiveIds]);
+  }, [compareAssets, allDates, allStocks, effectiveIds]);
+
+  // Compute per-platform gross values
+  const perPlatformValues = useMemo(() => {
+    if (!comparePlatforms || !allPlatformSeries.length) return [];
+    return allPlatformSeries.map((p) => {
+      const len = allDates.length;
+      const values = [];
+      for (let i = 0; i < len; i++) {
+        const mv = p.market_values[i] || 0;
+        const ni = p.net_investments[i] || 0;
+        values.push(ni > 0 ? Math.round((mv - ni) * 100) / 100 : null);
+      }
+      return { id: p.id, name: p.name, values };
+    });
+  }, [comparePlatforms, allDates, allPlatformSeries]);
+
+  // First/last index where the filtered selection has any investment
+  const selectionStartIdx = useMemo(() => {
+    if (!allDates.length || !effectiveIds.length) return 0;
+    const selected = allStocks.filter((s) => effectiveIds.includes(s.id));
+    const idx = allDates.findIndex((_, i) => selected.some((s) => (s.net_investments[i] || 0) > 0));
+    return idx === -1 ? 0 : idx;
+  }, [allDates, allStocks, effectiveIds]);
+
+  const selectionEndIdx = useMemo(() => {
+    if (!allDates.length || !effectiveIds.length) return allDates.length;
+    const selected = allStocks.filter((s) => effectiveIds.includes(s.id));
+    let last = allDates.length - 1;
+    while (last > 0 && !selected.some((s) => (s.net_investments[last] || 0) > 0)) last--;
+    return last + 1;
+  }, [allDates, allStocks, effectiveIds]);
 
   // Filter by selected range
   const rangeStartIdx = useMemo(() => {
     const months = RANGES.find((r) => r.label === range)?.months;
-    if (!months || allDates.length === 0) return 0;
+    if (!months || allDates.length === 0) return selectionStartIdx;
     const cutoff = new Date();
     cutoff.setMonth(cutoff.getMonth() - months);
     const cutoffStr = cutoff.toISOString().slice(0, 10);
     const idx = allDates.findIndex((d) => d >= cutoffStr);
-    return idx === -1 ? 0 : idx;
-  }, [allDates, range]);
+    return Math.max(selectionStartIdx, idx === -1 ? 0 : idx);
+  }, [allDates, range, selectionStartIdx]);
 
-  const dates = allDates.slice(rangeStartIdx);
-  const values = allValues.slice(rangeStartIdx);
+  const dates = allDates.slice(rangeStartIdx, selectionEndIdx);
+  const values = allValues.slice(rangeStartIdx, selectionEndIdx);
 
   // Map world events to the closest available date in the visible range
   const visibleEvents = useMemo(() => {
@@ -134,21 +182,34 @@ export default function PortfolioGross() {
   const currentValue = values.length > 0 ? values[values.length - 1] : null;
 
   // Calculate where 0 sits in the data range for the gradient (aggregated mode only)
-  const minVal = values.length > 0 ? Math.min(...values) : 0;
-  const maxVal = values.length > 0 ? Math.max(...values) : 0;
+  const nonNullValues = values.filter((v) => v != null);
+  const minVal = nonNullValues.length > 0 ? Math.min(...nonNullValues) : 0;
+  const maxVal = nonNullValues.length > 0 ? Math.max(...nonNullValues) : 0;
   const range_ = maxVal - minVal || 1;
   const zeroStop = ((maxVal - 0) / range_) * 100;
 
+  const isCompareMode = (compareAssets && perStockValues.length > 0) || (comparePlatforms && perPlatformValues.length > 0);
+
   // Build chart series
   const COLORS = ["#1890ff", "#52c41a", "#faad14", "#f5222d", "#722ed1", "#13c2c2", "#eb2f96", "#fa8c16", "#2f54eb", "#a0d911"];
+  const fmtGross = (v) => v != null ? `€ ${v.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "";
   const chartSeries = useMemo(() => {
-    if (compareMode && perStockValues.length > 0) {
+    if (compareAssets && perStockValues.length > 0) {
       return perStockValues.map((s, idx) => ({
-        data: s.values.slice(rangeStartIdx),
+        data: s.values.slice(rangeStartIdx, selectionEndIdx),
         label: s.name,
         showMark: false,
         color: COLORS[idx % COLORS.length],
-        valueFormatter: (v) => v != null ? `€ ${v.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "",
+        valueFormatter: fmtGross,
+      }));
+    }
+    if (comparePlatforms && perPlatformValues.length > 0) {
+      return perPlatformValues.map((p, idx) => ({
+        data: p.values.slice(rangeStartIdx, selectionEndIdx),
+        label: p.name,
+        showMark: false,
+        color: COLORS[idx % COLORS.length],
+        valueFormatter: fmtGross,
       }));
     }
     return [{
@@ -157,51 +218,65 @@ export default function PortfolioGross() {
       area: true,
       showMark: false,
       color: "url(#grossLineGradient)",
-      valueFormatter: (v) => v != null ? `€ ${v.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "",
+      valueFormatter: fmtGross,
     }];
-  }, [compareMode, perStockValues, values, rangeStartIdx]);
+  }, [compareAssets, comparePlatforms, perStockValues, perPlatformValues, values, rangeStartIdx, selectionEndIdx]);
 
   return (
     <div>
       <h1><ShowChartIcon sx={{ fontSize: 28, verticalAlign: "middle", mr: 1, mb: "2px" }} /> Assets Interest €</h1>
-      <div style={{ marginBottom: 16, display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
-        <Segmented
-          options={RANGES.map((r) => r.label)}
-          value={range}
-          onChange={setRange}
-        />
-        <Select
-          mode="multiple"
-          value={selectedStockIds}
-          onChange={setSelectedStockIds}
-          options={selectOptions}
-          style={{ minWidth: 250 }}
-          placeholder="All assets"
-          optionFilterProp="label"
-          allowClear
-          maxTagCount="responsive"
-        />
-        <div>
-          <Switch
-            checked={compareMode}
-            onChange={setCompareMode}
-            size="small"
-          />{" "}
-          <span style={{ fontSize: 13, color: "#888" }}>Compare</span>
+      <div style={{ marginBottom: 16, display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", justifyContent: "space-between" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+          <Segmented
+            options={RANGES.map((r) => r.label)}
+            value={range}
+            onChange={setRange}
+          />
+          <Divider type="vertical" style={{ height: 24, margin: 0 }} />
+          <Select
+            mode="multiple"
+            value={selectedPlatformIds}
+            onChange={(ids) => { setSelectedPlatformIds(ids); setSelectedStockIds([]); }}
+            options={platformOptions}
+            style={{ minWidth: 160 }}
+            placeholder="All platforms"
+            optionFilterProp="label"
+            allowClear
+            maxTagCount="responsive"
+          />
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <Switch checked={comparePlatforms} onChange={setComparePlatforms} size="small" />
+            <span style={{ fontSize: 13, color: "#888" }}>Compare</span>
+          </div>
+          <Divider type="vertical" style={{ height: 24, margin: 0 }} />
+          <Select
+            mode="multiple"
+            value={selectedStockIds}
+            onChange={setSelectedStockIds}
+            options={selectOptions}
+            style={{ minWidth: 220 }}
+            placeholder="All assets"
+            optionFilterProp="label"
+            allowClear
+            maxTagCount="responsive"
+          />
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <Switch checked={compareAssets} onChange={setCompareAssets} size="small" />
+            <span style={{ fontSize: 13, color: "#888" }}>Compare</span>
+          </div>
         </div>
-        <div>
-          <Switch
-            checked={showEvents}
-            onChange={setShowEvents}
-            size="small"
-          />{" "}
-          <span style={{ fontSize: 13, color: "#888" }}>Events</span>
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <Switch checked={showEvents} onChange={setShowEvents} size="small" />
+            <span style={{ fontSize: 13, color: "#888" }}>Events</span>
+          </div>
         </div>
       </div>
       <Spin spinning={loading}>
         {dates.length > 0 && values.length > 0 && effectiveIds.length > 0 ? (
           <>
           <LineChart
+            key={`${compareAssets}-${comparePlatforms}`}
             height={480}
             series={chartSeries}
             xAxis={[{
@@ -224,9 +299,12 @@ export default function PortfolioGross() {
               valueFormatter: (v) => `€ ${v.toLocaleString("it-IT")}`,
             }]}
             grid={{ horizontal: true }}
-            tooltip={{ trigger: "axis" }}
-            hideLegend={!compareMode}
-            sx={compareMode ? {
+            hideLegend={!isCompareMode}
+            slotProps={isCompareMode
+              ? { tooltip: { trigger: "axis" }, legend: { position: { vertical: "bottom", horizontal: "middle" }, padding: 0 } }
+              : { tooltip: { trigger: "none" } }
+            }
+            sx={isCompareMode ? {
               "& .MuiLineElement-root": { strokeWidth: 2 },
               "& .MuiChartsGrid-horizontalLine": { stroke: "#e0e0e0", strokeWidth: 0.5 },
             } : {
@@ -241,7 +319,7 @@ export default function PortfolioGross() {
               "& .MuiChartsGrid-horizontalLine": { stroke: "#e0e0e0", strokeWidth: 0.5 },
             }}
           >
-            {!compareMode && (
+            {!isCompareMode && (
               <defs>
                 <linearGradient id="grossAreaGradient" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor="#52c41a" />
@@ -268,7 +346,7 @@ export default function PortfolioGross() {
               />
             ))}
           </LineChart>
-          {!compareMode && currentValue !== null && (
+          {!isCompareMode && currentValue !== null && (
             <div style={{ textAlign: "center", marginTop: 8 }}>
               <span style={{ color: currentValue >= 0 ? "#52c41a" : "#f5222d", fontSize: 13 }}>
                 Current:{" "}
