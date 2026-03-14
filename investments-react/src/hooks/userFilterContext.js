@@ -1,5 +1,6 @@
 import React, { useContext, useState, useCallback, useEffect } from "react";
 import axiosService from "../helpers/axios";
+import { useAuth } from "./authContext";
 
 const UserFilterContext = React.createContext();
 
@@ -8,6 +9,7 @@ export function useUserFilter() {
 }
 
 export function UserFilterProvider({ children }) {
+  const auth = useAuth();
   const [users, setUsers] = useState([]);
   const [selectedUserIds, setSelectedUserIds] = useState([]);
   const [currentUserId, setCurrentUserId] = useState(null);
@@ -28,8 +30,10 @@ export function UserFilterProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    fetchUsers();
-  }, [fetchUsers]);
+    if (auth) {
+      fetchUsers();
+    }
+  }, [fetchUsers, auth]);
 
   // When empty, resolve to all user IDs (empty = all users)
   const effectiveUserIds = selectedUserIds.length > 0 ? selectedUserIds : users.map((u) => u.id);
