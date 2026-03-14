@@ -19,10 +19,14 @@ source "$VENV_DIR/bin/activate"
 pip install -r "$DJANGO_DIR/requirements.txt" --quiet
 
 echo ">>> Running Django migrations..."
-python "$DJANGO_DIR/manage.py" migrate
+cd "$DJANGO_DIR"
+python manage.py migrate
 
 echo ">>> Restarting Django..."
 sudo systemctl restart investments-django
+
+echo ">>> Restarting Huey..."
+sudo systemctl restart investments-huey
 
 echo ">>> Updating Node dependencies..."
 cd "$REACT_DIR"
