@@ -5,7 +5,7 @@
 
 set -e  # exit on error
 
-APP_DIR="~/investments"
+APP_DIR="$HOME/investments"
 DJANGO_DIR="$APP_DIR/investments-django"
 REACT_DIR="$APP_DIR/investments-react"
 VENV_DIR="$APP_DIR/.venv"
