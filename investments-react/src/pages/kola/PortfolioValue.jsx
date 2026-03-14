@@ -37,8 +37,6 @@ export default function PortfolioValue() {
   const [selectedPlatformIds, setSelectedPlatformIds] = useState([]);
   const [allPlatformSeries, setAllPlatformSeries] = useState([]);
   const [platforms, setPlatforms] = useState([]);
-  const [compareAssets, setCompareAssets] = useState(false);
-  const [comparePlatforms, setComparePlatforms] = useState(false);
   const { userIdsParam } = useUserFilter();
 
   const fetchData = useCallback(async () => {
@@ -203,89 +201,52 @@ export default function PortfolioValue() {
 
   const COLORS = ["#1890ff", "#52c41a", "#faad14", "#f5222d", "#722ed1", "#13c2c2", "#eb2f96", "#fa8c16", "#2f54eb", "#a0d911"];
 
-  const perStockSeries = useMemo(() => {
-    if (!compareAssets || !allStocks.length || !effectiveIds.length) return [];
-    const selected = allStocks.filter((s) => effectiveIds.includes(s.id));
-    return selected.map((s, idx) => ({
-      id: `stock-${s.id}`,
-      label: s.name,
-      data: s.market_values.slice(rangeStartIdx, selectionEndIdx).map((mv, i) => {
-        const ni = s.net_investments[rangeStartIdx + i] || 0;
-        return ni > 0 ? Math.round(mv * 100) / 100 : null;
-      }),
+  const chartSeries = useMemo(() => [
+    {
+      id: "invested",
+      data: netInvestments,
+      label: "Invested",
+      area: true,
+      stack: "composition",
       showMark: false,
-      color: COLORS[idx % COLORS.length],
+      color: "#bfbfbf",
       valueFormatter: fmt,
-    }));
-  }, [compareAssets, allStocks, effectiveIds, rangeStartIdx, selectionEndIdx]);
-
-  const perPlatformSeries = useMemo(() => {
-    if (!comparePlatforms || !allPlatformSeries.length) return [];
-    return allPlatformSeries.map((p, idx) => ({
-      id: `platform-${p.id}`,
-      label: p.name,
-      data: p.market_values.slice(rangeStartIdx, selectionEndIdx).map((mv, i) => {
-        const ni = p.net_investments[rangeStartIdx + i] || 0;
-        return ni > 0 ? Math.round(mv * 100) / 100 : null;
-      }),
+    },
+    {
+      id: "gain",
+      data: positiveInterest,
+      area: true,
+      stack: "composition",
       showMark: false,
-      color: COLORS[idx % COLORS.length],
+      color: "#52c41a",
       valueFormatter: fmt,
-    }));
-  }, [comparePlatforms, allPlatformSeries, rangeStartIdx, selectionEndIdx]);
-
-  const isCompareMode = (compareAssets && perStockSeries.length > 0) || (comparePlatforms && perPlatformSeries.length > 0);
-
-  const chartSeries = useMemo(() => {
-    if (compareAssets && perStockSeries.length > 0) return perStockSeries;
-    if (comparePlatforms && perPlatformSeries.length > 0) return perPlatformSeries;
-    return [
-      {
-        id: "invested",
-        data: netInvestments,
-        label: "Invested",
-        area: true,
-        stack: "composition",
-        showMark: false,
-        color: "#bfbfbf",
-        valueFormatter: fmt,
-      },
-      {
-        id: "gain",
-        data: positiveInterest,
-        area: true,
-        stack: "composition",
-        showMark: false,
-        color: "#52c41a",
-        valueFormatter: fmt,
-      },
-      {
-        id: "loss",
-        data: negativeInterest,
-        area: true,
-        stack: "composition",
-        showMark: false,
-        color: "#f5222d",
-        valueFormatter: fmt,
-      },
-      {
-        id: "mv-positive",
-        data: mvPositiveData,
-        color: "#52c41a",
-        area: false,
-        showMark: false,
-        valueFormatter: fmt,
-      },
-      {
-        id: "mv-negative",
-        data: mvNegativeData,
-        color: "#f5222d",
-        area: false,
-        showMark: false,
-        valueFormatter: fmt,
-      },
-    ];
-  }, [compareAssets, comparePlatforms, perStockSeries, perPlatformSeries, netInvestments, positiveInterest, negativeInterest, mvPositiveData, mvNegativeData]);
+    },
+    {
+      id: "loss",
+      data: negativeInterest,
+      area: true,
+      stack: "composition",
+      showMark: false,
+      color: "#f5222d",
+      valueFormatter: fmt,
+    },
+    {
+      id: "mv-positive",
+      data: mvPositiveData,
+      color: "#52c41a",
+      area: false,
+      showMark: false,
+      valueFormatter: fmt,
+    },
+    {
+      id: "mv-negative",
+      data: mvNegativeData,
+      color: "#f5222d",
+      area: false,
+      showMark: false,
+      valueFormatter: fmt,
+    },
+  ], [netInvestments, positiveInterest, negativeInterest, mvPositiveData, mvNegativeData]);
 
   const hasData = dates.length > 0 && netInvestments.length > 0 && effectiveIds.length > 0;
 
@@ -316,10 +277,6 @@ export default function PortfolioValue() {
             allowClear
             maxTagCount="responsive"
           />
-          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <Switch checked={comparePlatforms} onChange={setComparePlatforms} size="small" />
-            <span style={{ fontSize: 13, color: "#888" }}>Compare</span>
-          </div>
           <Divider type="vertical" style={{ height: 24, margin: 0 }} />
           <Select
             mode="multiple"
@@ -332,10 +289,6 @@ export default function PortfolioValue() {
             allowClear
             maxTagCount="responsive"
           />
-          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <Switch checked={compareAssets} onChange={setCompareAssets} size="small" />
-            <span style={{ fontSize: 13, color: "#888" }}>Compare</span>
-          </div>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
@@ -352,7 +305,7 @@ export default function PortfolioValue() {
         {hasData ? (
           <>
             <LineChart
-              key={`${yBounds.min}-${yBounds.max}-${zeroBase}-${compareAssets}-${comparePlatforms}`}
+              key={`${yBounds.min}-${yBounds.max}-${zeroBase}`}
               height={480}
               series={chartSeries}
               xAxis={[
@@ -375,22 +328,15 @@ export default function PortfolioValue() {
               yAxis={[
                 {
                   width: 80,
-                  ...(isCompareMode
-                    ? { min: zeroBase ? 0 : undefined }
-                    : { min: yBounds.min, max: yBounds.max }),
+                  min: yBounds.min,
+                  max: yBounds.max,
                   valueFormatter: (v) => `€ ${v.toLocaleString("it-IT")}`,
                 },
               ]}
-              hideLegend={!isCompareMode}
-              slotProps={isCompareMode
-                ? { tooltip: { trigger: "axis" }, legend: { position: { vertical: "bottom", horizontal: "middle" }, padding: 0 } }
-                : { tooltip: { trigger: "none" } }
-              }
+              hideLegend
+              slotProps={{ tooltip: { trigger: "none" } }}
               grid={{ horizontal: true }}
-              sx={isCompareMode ? {
-                "& .MuiLineElement-root": { strokeWidth: 2 },
-                "& .MuiChartsGrid-horizontalLine": { stroke: "#e0e0e0", strokeWidth: 0.5 },
-              } : {
+              sx={{
                 "& .MuiAreaElement-series-invested": { fillOpacity: 0.2 },
                 "& .MuiAreaElement-series-gain": { fillOpacity: 0.35 },
                 "& .MuiAreaElement-series-loss": { fillOpacity: 0.5 },
@@ -423,7 +369,7 @@ export default function PortfolioValue() {
                   />
                 ))}
             </LineChart>
-            {!isCompareMode && currentMV != null && (
+            {currentMV != null && (
               <div style={{ textAlign: "center", marginTop: 8, fontSize: 13, color: "#888" }}>
                 Invested:{" "}
                 <strong>

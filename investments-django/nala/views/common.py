@@ -1231,7 +1231,7 @@ def _compute_portfolio_history(stocks, user_ids=None, platform_ids=None):
         first_mov_qs = first_mov_qs.filter(trading_platform_id__in=platform_ids)
     first_date = first_mov_qs.aggregate(Min("date"))["date__min"]
     if not first_date:
-        return [], [], [], [], []
+        return [], [], [], [], [], []
 
     all_prices = (
         StockPriceHistory.objects.filter(stock__in=stocks, date__gte=first_date)
@@ -1249,7 +1249,7 @@ def _compute_portfolio_history(stocks, user_ids=None, platform_ids=None):
         set(d for prices in prices_by_stock.values() for d in prices.keys())
     )
     if not all_dates:
-        return [], [], [], [], []
+        return [], [], [], [], [], []
 
     fx_by_stock = {}
     for stock in stocks:
@@ -1289,6 +1289,8 @@ def _compute_portfolio_history(stocks, user_ids=None, platform_ids=None):
     per_stock_ni = {stock.id: [] for stock in stocks}
     per_platform_mv = {pid: [] for pid in platform_names_needed}
     per_platform_ni = {pid: [] for pid in platform_names_needed}
+    per_sp_mv = {key: [] for key in sp_movements}
+    per_sp_ni = {key: [] for key in sp_movements}
 
     market_values = []
     net_investments = []
@@ -1336,6 +1338,8 @@ def _compute_portfolio_history(stocks, user_ids=None, platform_ids=None):
             stock_totals[sid][1] += sp_ni
             platform_totals[pid][0] += sp_mv
             platform_totals[pid][1] += sp_ni
+            per_sp_mv[(sid, pid)].append(sp_mv)
+            per_sp_ni[(sid, pid)].append(sp_ni)
 
         total_mv = sum(v[0] for v in stock_totals.values())
         total_ni = sum(v[1] for v in stock_totals.values())
@@ -1377,7 +1381,19 @@ def _compute_portfolio_history(stocks, user_ids=None, platform_ids=None):
         for pid in platform_names_needed
     ]
 
-    return all_dates, market_values, net_investments, stock_series, platform_series
+    stock_name_map = {stock.id: (stock.name or stock.ticker) for stock in stocks}
+    stock_platform_series = [
+        {
+            "stock_id": sid,
+            "platform_id": pid,
+            "name": f"{stock_name_map.get(sid, str(sid))} @ {platform_name_map.get(pid, str(pid))}",
+            "market_values": per_sp_mv[(sid, pid)],
+            "net_investments": per_sp_ni[(sid, pid)],
+        }
+        for (sid, pid) in sp_movements
+    ]
+
+    return all_dates, market_values, net_investments, stock_series, platform_series, stock_platform_series
 
 
 class PortfolioReturnHistoryView(APIView):
@@ -1413,7 +1429,7 @@ class PortfolioReturnHistoryView(APIView):
             ticker=""
         )
 
-        all_dates, market_values, net_investments, stock_series, platform_series = (
+        all_dates, market_values, net_investments, stock_series, platform_series, stock_platform_series = (
             _compute_portfolio_history(
                 stocks, user_ids=user_ids, platform_ids=platform_ids
             )
@@ -1425,6 +1441,7 @@ class PortfolioReturnHistoryView(APIView):
                     "returns": [],
                     "stocks": [],
                     "platform_series": [],
+                    "stock_platform_series": [],
                     "platforms": platforms,
                 }
             )
@@ -1460,6 +1477,7 @@ class PortfolioReturnHistoryView(APIView):
                 "returns": returns,
                 "stocks": stock_series,
                 "platform_series": platform_series,
+                "stock_platform_series": stock_platform_series,
                 "platforms": platforms,
             }
         )
@@ -1497,7 +1515,7 @@ class PortfolioGrossHistoryView(APIView):
             ticker=""
         )
 
-        all_dates, market_values, net_investments, stock_series, platform_series = (
+        all_dates, market_values, net_investments, stock_series, platform_series, stock_platform_series = (
             _compute_portfolio_history(
                 stocks, user_ids=user_ids, platform_ids=platform_ids
             )
@@ -1509,6 +1527,7 @@ class PortfolioGrossHistoryView(APIView):
                     "values": [],
                     "stocks": [],
                     "platform_series": [],
+                    "stock_platform_series": [],
                     "platforms": platforms,
                 }
             )
@@ -1537,6 +1556,7 @@ class PortfolioGrossHistoryView(APIView):
                 "values": values,
                 "stocks": stock_series,
                 "platform_series": platform_series,
+                "stock_platform_series": stock_platform_series,
                 "platforms": platforms,
             }
         )

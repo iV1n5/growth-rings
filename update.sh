@@ -31,9 +31,6 @@ npm install --silent
 echo ">>> Building React..."
 npm run build
 
-echo ">>> Restarting React..."
-sudo systemctl restart investments-react
-
 echo ""
 echo ">>> Done! Checking services status..."
 sudo systemctl status investments-django investments-react --no-pager

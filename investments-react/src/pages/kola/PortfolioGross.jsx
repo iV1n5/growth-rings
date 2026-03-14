@@ -30,6 +30,7 @@ export default function PortfolioGross() {
   const [showEvents, setShowEvents] = useState(true);
   const [selectedPlatformIds, setSelectedPlatformIds] = useState([]);
   const [allPlatformSeries, setAllPlatformSeries] = useState([]);
+  const [allStockPlatformSeries, setAllStockPlatformSeries] = useState([]);
   const [platforms, setPlatforms] = useState([]);
   const [compareAssets, setCompareAssets] = useState(false);
   const [comparePlatforms, setComparePlatforms] = useState(false);
@@ -48,6 +49,7 @@ export default function PortfolioGross() {
       setAllDates(response.data.dates || []);
       setAllStocks(response.data.stocks || []);
       setAllPlatformSeries(response.data.platform_series || []);
+      setAllStockPlatformSeries(response.data.stock_platform_series || []);
       setPlatforms(response.data.platforms || []);
       setWorldEvents(eventsResponse.data || []);
     } catch (error) {
@@ -104,6 +106,22 @@ export default function PortfolioGross() {
     }
     return values;
   }, [allDates, allStocks, effectiveIds]);
+
+  // Compute per-stock-platform gross values for dual compare mode
+  const perStockPlatformValues = useMemo(() => {
+    if (!compareAssets || !comparePlatforms || !allStockPlatformSeries.length) return [];
+    const filtered = allStockPlatformSeries.filter((sp) => effectiveIds.includes(sp.stock_id));
+    return filtered.map((sp) => {
+      const len = allDates.length;
+      const values = [];
+      for (let i = 0; i < len; i++) {
+        const mv = sp.market_values[i] || 0;
+        const ni = sp.net_investments[i] || 0;
+        values.push(ni > 0 ? Math.round((mv - ni) * 100) / 100 : null);
+      }
+      return { name: sp.name, values };
+    });
+  }, [compareAssets, comparePlatforms, allDates, allStockPlatformSeries, effectiveIds]);
 
   // Compute per-stock gross values for compare assets mode
   const perStockValues = useMemo(() => {
@@ -188,12 +206,21 @@ export default function PortfolioGross() {
   const range_ = maxVal - minVal || 1;
   const zeroStop = ((maxVal - 0) / range_) * 100;
 
-  const isCompareMode = (compareAssets && perStockValues.length > 0) || (comparePlatforms && perPlatformValues.length > 0);
+  const isCompareMode = (compareAssets && perStockValues.length > 0) || (comparePlatforms && perPlatformValues.length > 0) || (compareAssets && comparePlatforms && perStockPlatformValues.length > 0);
 
   // Build chart series
   const COLORS = ["#1890ff", "#52c41a", "#faad14", "#f5222d", "#722ed1", "#13c2c2", "#eb2f96", "#fa8c16", "#2f54eb", "#a0d911"];
   const fmtGross = (v) => v != null ? `€ ${v.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "";
   const chartSeries = useMemo(() => {
+    if (compareAssets && comparePlatforms && perStockPlatformValues.length > 0) {
+      return perStockPlatformValues.map((sp, idx) => ({
+        data: sp.values.slice(rangeStartIdx, selectionEndIdx),
+        label: sp.name,
+        showMark: false,
+        color: COLORS[idx % COLORS.length],
+        valueFormatter: fmtGross,
+      }));
+    }
     if (compareAssets && perStockValues.length > 0) {
       return perStockValues.map((s, idx) => ({
         data: s.values.slice(rangeStartIdx, selectionEndIdx),
@@ -220,7 +247,7 @@ export default function PortfolioGross() {
       color: "url(#grossLineGradient)",
       valueFormatter: fmtGross,
     }];
-  }, [compareAssets, comparePlatforms, perStockValues, perPlatformValues, values, rangeStartIdx, selectionEndIdx]);
+  }, [compareAssets, comparePlatforms, perStockPlatformValues, perStockValues, perPlatformValues, values, rangeStartIdx, selectionEndIdx]);
 
   return (
     <div>

@@ -24,6 +24,7 @@ export default function PortfolioReturn() {
   const [allDates, setAllDates] = useState([]);
   const [allStocks, setAllStocks] = useState([]);
   const [allPlatformSeries, setAllPlatformSeries] = useState([]);
+  const [allStockPlatformSeries, setAllStockPlatformSeries] = useState([]);
   const [platforms, setPlatforms] = useState([]);
   const [worldEvents, setWorldEvents] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -49,6 +50,7 @@ export default function PortfolioReturn() {
       setAllDates(portfolioResponse.data.dates || []);
       setAllStocks(portfolioResponse.data.stocks || []);
       setAllPlatformSeries(portfolioResponse.data.platform_series || []);
+      setAllStockPlatformSeries(portfolioResponse.data.stock_platform_series || []);
       setPlatforms(portfolioResponse.data.platforms || []);
       const events = eventsResponse.data || [];
       console.log("PortfolioReturn: Fetched events", events);
@@ -111,6 +113,24 @@ export default function PortfolioReturn() {
       return denominator > 0 ? Math.round(((mv - ni) / denominator) * 10000) / 100 : null;
     });
   }, [allDates, allStocks, effectiveIds, normalizeMode]);
+
+  // Compute per-stock-platform returns for dual compare mode
+  const perStockPlatformReturns = useMemo(() => {
+    if (!compareAssets || !comparePlatforms || !allStockPlatformSeries.length) return [];
+    const filtered = allStockPlatformSeries.filter((sp) => effectiveIds.includes(sp.stock_id));
+    return filtered.map((sp) => {
+      const len = allDates.length;
+      const lastNi = sp.net_investments[len - 1] || 1;
+      const returns = [];
+      for (let i = 0; i < len; i++) {
+        const mv = sp.market_values[i] || 0;
+        const ni = sp.net_investments[i] || 0;
+        const denominator = normalizeMode ? lastNi : ni;
+        returns.push(denominator > 0 ? Math.round(((mv - ni) / denominator) * 10000) / 100 : null);
+      }
+      return { name: sp.name, returns };
+    });
+  }, [compareAssets, comparePlatforms, allDates, allStockPlatformSeries, effectiveIds, normalizeMode]);
 
   // Compute per-stock returns for compare assets mode
   const perStockReturns = useMemo(() => {
@@ -200,15 +220,25 @@ export default function PortfolioReturn() {
 
   // Build chart series
   const COLORS = ["#1890ff", "#52c41a", "#faad14", "#f5222d", "#722ed1", "#13c2c2", "#eb2f96", "#fa8c16", "#2f54eb", "#a0d911"];
-  const isCompareMode = (compareAssets && perStockReturns.length > 0) || (comparePlatforms && perPlatformReturns.length > 0);
+  const isCompareMode = (compareAssets && perStockReturns.length > 0) || (comparePlatforms && perPlatformReturns.length > 0) || (compareAssets && comparePlatforms && perStockPlatformReturns.length > 0);
   const chartSeries = useMemo(() => {
+    const fmtPct = (v) => v != null ? `${v.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} %` : "";
+    if (compareAssets && comparePlatforms && perStockPlatformReturns.length > 0) {
+      return perStockPlatformReturns.map((sp, idx) => ({
+        data: sp.returns.slice(rangeStartIdx),
+        label: sp.name,
+        showMark: false,
+        color: COLORS[idx % COLORS.length],
+        valueFormatter: fmtPct,
+      }));
+    }
     if (compareAssets && perStockReturns.length > 0) {
       return perStockReturns.map((s, idx) => ({
         data: s.returns.slice(rangeStartIdx),
         label: s.name,
         showMark: false,
         color: COLORS[idx % COLORS.length],
-        valueFormatter: (v) => v != null ? `${v.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} %` : "",
+        valueFormatter: fmtPct,
       }));
     }
     if (comparePlatforms && perPlatformReturns.length > 0) {
@@ -217,7 +247,7 @@ export default function PortfolioReturn() {
         label: p.name,
         showMark: false,
         color: COLORS[idx % COLORS.length],
-        valueFormatter: (v) => v != null ? `${v.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} %` : "",
+        valueFormatter: fmtPct,
       }));
     }
     return [{
@@ -226,9 +256,9 @@ export default function PortfolioReturn() {
       area: true,
       showMark: false,
       color: "url(#returnLineGradient)",
-      valueFormatter: (v) => v != null ? `${v.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} %` : "",
+      valueFormatter: fmtPct,
     }];
-  }, [compareAssets, comparePlatforms, perStockReturns, perPlatformReturns, returns, rangeStartIdx]);
+  }, [compareAssets, comparePlatforms, perStockPlatformReturns, perStockReturns, perPlatformReturns, returns, rangeStartIdx]);
 
   return (
     <div>
