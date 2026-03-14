@@ -6,7 +6,6 @@ import { useMenuSelection } from "../../hooks/menuContext";
 
 import AccountBalanceIcon from "@mui/icons-material/AccountBalance";
 import FormatListNumberedIcon from "@mui/icons-material/FormatListNumbered";
-import MenuIcon from "@mui/icons-material/Menu";
 import StorefrontIcon from "@mui/icons-material/Storefront";
 import DashboardIcon from "@mui/icons-material/Dashboard";
 import SavingsIcon from "@mui/icons-material/Savings";

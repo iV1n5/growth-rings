@@ -20,6 +20,8 @@ const TYPE_LABELS = {
   ETC: "ETC",
 };
 
+const COLORS = ["#1890ff", "#52c41a", "#faad14", "#f5222d", "#722ed1", "#13c2c2", "#eb2f96", "#fa8c16", "#2f54eb", "#a0d911"];
+
 export default function PortfolioGross() {
   const [allDates, setAllDates] = useState([]);
   const [allStocks, setAllStocks] = useState([]);
@@ -166,7 +168,9 @@ export default function PortfolioGross() {
     if (!allDates.length || !effectiveIds.length) return allDates.length;
     const selected = allStocks.filter((s) => effectiveIds.includes(s.id));
     let last = allDates.length - 1;
-    while (last > 0 && !selected.some((s) => (s.net_investments[last] || 0) > 0)) last--;
+    for (; last > 0; last--) {
+      if (selected.some((s) => (s.net_investments[last] || 0) > 0)) break;
+    }
     return last + 1;
   }, [allDates, allStocks, effectiveIds]);
 
@@ -209,7 +213,6 @@ export default function PortfolioGross() {
   const isCompareMode = (compareAssets && perStockValues.length > 0) || (comparePlatforms && perPlatformValues.length > 0) || (compareAssets && comparePlatforms && perStockPlatformValues.length > 0);
 
   // Build chart series
-  const COLORS = ["#1890ff", "#52c41a", "#faad14", "#f5222d", "#722ed1", "#13c2c2", "#eb2f96", "#fa8c16", "#2f54eb", "#a0d911"];
   const fmtGross = (v) => v != null ? `€ ${v.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "";
   const chartSeries = useMemo(() => {
     if (compareAssets && comparePlatforms && perStockPlatformValues.length > 0) {

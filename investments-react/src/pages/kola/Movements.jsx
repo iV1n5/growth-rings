@@ -396,7 +396,7 @@ export default function Movements() {
         Number(savedRecord.value) / Number(savedRecord.unit_value);
     }
 
-    if (savedRecord.fee == undefined || savedRecord.fee === null) {
+    if (savedRecord.fee === undefined || savedRecord.fee === null) {
       savedRecord.fee = 0;
     }
 

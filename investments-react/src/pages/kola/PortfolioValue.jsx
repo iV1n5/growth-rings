@@ -35,7 +35,6 @@ export default function PortfolioValue() {
   const [showEvents, setShowEvents] = useState(true);
   const [zeroBase, setZeroBase] = useState(false);
   const [selectedPlatformIds, setSelectedPlatformIds] = useState([]);
-  const [allPlatformSeries, setAllPlatformSeries] = useState([]);
   const [platforms, setPlatforms] = useState([]);
   const { userIdsParam } = useUserFilter();
 
@@ -51,7 +50,6 @@ export default function PortfolioValue() {
       ]);
       setAllDates(grossRes.data.dates || []);
       setAllStocks(grossRes.data.stocks || []);
-      setAllPlatformSeries(grossRes.data.platform_series || []);
       setPlatforms(grossRes.data.platforms || []);
       setWorldEvents(eventsRes.data || []);
     } catch (error) {
@@ -121,7 +119,9 @@ export default function PortfolioValue() {
     if (!allDates.length || !effectiveIds.length) return allDates.length;
     const selected = allStocks.filter((s) => effectiveIds.includes(s.id));
     let last = allDates.length - 1;
-    while (last > 0 && !selected.some((s) => (s.net_investments[last] || 0) > 0)) last--;
+    for (; last > 0; last--) {
+      if (selected.some((s) => (s.net_investments[last] || 0) > 0)) break;
+    }
     return last + 1;
   }, [allDates, allStocks, effectiveIds]);
 
@@ -198,8 +198,6 @@ export default function PortfolioValue() {
         ),
       }));
   }, [dates, worldEvents]);
-
-  const COLORS = ["#1890ff", "#52c41a", "#faad14", "#f5222d", "#722ed1", "#13c2c2", "#eb2f96", "#fa8c16", "#2f54eb", "#a0d911"];
 
   const chartSeries = useMemo(() => [
     {
