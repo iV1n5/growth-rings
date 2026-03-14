@@ -36,11 +36,23 @@ export function UserFilterProvider({ children }) {
   }, [fetchUsers, auth]);
 
   // When empty, resolve to all user IDs (empty = all users)
-  const effectiveUserIds = selectedUserIds.length > 0 ? selectedUserIds : users.map((u) => u.id);
-  const userIdsParam = effectiveUserIds.length > 0 ? `user_ids=${effectiveUserIds.join(",")}` : "";
+  const effectiveUserIds =
+    selectedUserIds.length > 0 ? selectedUserIds : users.map((u) => u.id);
+  const userIdsParam =
+    effectiveUserIds.length > 0 ? `user_ids=${effectiveUserIds.join(",")}` : "";
 
   return (
-    <UserFilterContext.Provider value={{ users, selectedUserIds, setSelectedUserIds, effectiveUserIds, currentUserId, loaded, userIdsParam }}>
+    <UserFilterContext.Provider
+      value={{
+        users,
+        selectedUserIds,
+        setSelectedUserIds,
+        effectiveUserIds,
+        currentUserId,
+        loaded,
+        userIdsParam,
+      }}
+    >
       {children}
     </UserFilterContext.Provider>
   );
