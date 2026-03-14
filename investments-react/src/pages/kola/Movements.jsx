@@ -316,7 +316,11 @@ export default function Movements() {
       required: false,
       width: "10em",
       align: "right",
-      sorter: createNumberSorter("value"),
+      sorter: (a, b) => {
+        const aVal = (Number(a.unit_value) || 0) * (Number(a.quantity) || 0);
+        const bVal = (Number(b.unit_value) || 0) * (Number(b.quantity) || 0);
+        return aVal - bVal;
+      },
       showSorterTooltip: false,
       render: (value, record) => {
         const calculatedValue =
