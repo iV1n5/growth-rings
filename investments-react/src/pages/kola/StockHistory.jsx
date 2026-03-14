@@ -21,13 +21,19 @@ const RANGES = [
   { label: "All", months: null },
 ];
 
+const TYPE_LABELS = {
+  STOCK: "Stocks",
+  ETF: "ETF",
+  ETC: "ETC",
+};
+
 export default function StockHistory() {
   const [allDates, setAllDates] = useState([]);
   const [allSeries, setAllSeries] = useState([]);
   const [worldEvents, setWorldEvents] = useState([]);
   const [loading, setLoading] = useState(false);
   const [range, setRange] = useState("1Y");
-  const [selectedStocks, setSelectedStocks] = useState(null);
+  const [selectedStockIds, setSelectedStockIds] = useState([]);
   const [highlightedId, setHighlightedId] = useState(null);
   const [showEvents, setShowEvents] = useState(true);
   const [selectedPlatformIds, setSelectedPlatformIds] = useState([]);
@@ -68,16 +74,27 @@ export default function StockHistory() {
     fetchData();
   }, [fetchData]);
 
-  // Initialize selectedStocks to all when data first loads
-  useEffect(() => {
-    if (allSeries.length > 0 && selectedStocks === null) {
-      setSelectedStocks(allSeries.map((s) => s.id));
-    }
-  }, [allSeries, selectedStocks]);
-
   const platformOptions = useMemo(
     () => platforms.map((p) => ({ label: p.name, value: p.id })),
     [platforms]
+  );
+
+  const selectOptions = useMemo(() => {
+    const groups = {};
+    allSeries.forEach((s) => {
+      const type = s.stock_type || "Other";
+      if (!groups[type]) groups[type] = [];
+      groups[type].push({ label: s.name, value: s.id });
+    });
+    return Object.entries(groups).map(([type, options]) => ({
+      label: TYPE_LABELS[type] || type,
+      options,
+    }));
+  }, [allSeries]);
+
+  const effectiveIds = useMemo(
+    () => selectedStockIds.length > 0 ? selectedStockIds : allSeries.map((s) => s.id),
+    [selectedStockIds, allSeries]
   );
 
   // Assign a fixed color to each stock based on its original position
@@ -86,7 +103,7 @@ export default function StockHistory() {
 
   // Filter by selected stocks, then sort by last value (largest first)
   const sortedSeries = [...allSeries]
-    .filter((s) => selectedStocks === null || selectedStocks.includes(s.id))
+    .filter((s) => effectiveIds.includes(s.id))
     .sort((a, b) => (b.data[b.data.length - 1] || 0) - (a.data[a.data.length - 1] || 0));
 
   // Filter dates/data by selected range
@@ -137,10 +154,22 @@ export default function StockHistory() {
           <Select
             mode="multiple"
             value={selectedPlatformIds}
-            onChange={(ids) => { setSelectedPlatformIds(ids); setSelectedStocks(null); }}
+            onChange={(ids) => { setSelectedPlatformIds(ids); setSelectedStockIds([]); }}
             options={platformOptions}
             style={{ minWidth: 160 }}
             placeholder="All platforms"
+            optionFilterProp="label"
+            allowClear
+            maxTagCount="responsive"
+          />
+          <Divider type="vertical" style={{ height: 24, margin: 0 }} />
+          <Select
+            mode="multiple"
+            value={selectedStockIds}
+            onChange={setSelectedStockIds}
+            options={selectOptions}
+            style={{ minWidth: 220 }}
+            placeholder="All assets"
             optionFilterProp="label"
             allowClear
             maxTagCount="responsive"
@@ -214,30 +243,18 @@ export default function StockHistory() {
             ))}
           </LineChart>
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 8, justifyContent: "center" }}>
-            {[...allSeries].sort((a, b) => (b.data[b.data.length - 1] || 0) - (a.data[a.data.length - 1] || 0)).map((s) => {
-              const isActive = selectedStocks === null || selectedStocks.includes(s.id);
+            {sortedSeries.map((s) => {
               const isHighlighted = highlightedId === String(s.id);
               return (
                 <div
                   key={s.id}
-                  onClick={() => {
-                    setSelectedStocks((prev) => {
-                      const current = prev === null ? allSeries.map((x) => x.id) : prev;
-                      if (current.includes(s.id)) {
-                        const next = current.filter((id) => id !== s.id);
-                        return next.length > 0 ? next : current;
-                      }
-                      return [...current, s.id];
-                    });
-                  }}
-                  onMouseEnter={() => isActive ? setHighlightedId(String(s.id)) : null}
+                  onMouseEnter={() => setHighlightedId(String(s.id))}
                   onMouseLeave={() => setHighlightedId(null)}
                   style={{
                     display: "flex",
                     alignItems: "center",
                     gap: 4,
-                    cursor: "pointer",
-                    opacity: !isActive ? 0.3 : 1,
+                    cursor: "default",
                     textDecoration: isHighlighted ? "underline" : "none",
                     fontSize: 13,
                     userSelect: "none",

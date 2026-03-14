@@ -1098,6 +1098,7 @@ class StockHistoryView(APIView):
                 {
                     "id": sid,
                     "name": stock.name or stock.ticker,
+                    "stock_type": stock.stock_type,
                     "data": data,
                 }
             )
