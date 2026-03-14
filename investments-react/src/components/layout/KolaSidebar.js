@@ -247,7 +247,7 @@ const KolaSidebar = () => {
       >
         <Link to="/">
           <img
-            src={"/investments-logo-painting.png"}
+            src={"/investments-logo-painting.jpeg"}
             alt="Logo"
             style={{
               height: "172px",

@@ -1393,7 +1393,14 @@ def _compute_portfolio_history(stocks, user_ids=None, platform_ids=None):
         for (sid, pid) in sp_movements
     ]
 
-    return all_dates, market_values, net_investments, stock_series, platform_series, stock_platform_series
+    return (
+        all_dates,
+        market_values,
+        net_investments,
+        stock_series,
+        platform_series,
+        stock_platform_series,
+    )
 
 
 class PortfolioReturnHistoryView(APIView):
@@ -1429,10 +1436,15 @@ class PortfolioReturnHistoryView(APIView):
             ticker=""
         )
 
-        all_dates, market_values, net_investments, stock_series, platform_series, stock_platform_series = (
-            _compute_portfolio_history(
-                stocks, user_ids=user_ids, platform_ids=platform_ids
-            )
+        (
+            all_dates,
+            market_values,
+            net_investments,
+            stock_series,
+            platform_series,
+            stock_platform_series,
+        ) = _compute_portfolio_history(
+            stocks, user_ids=user_ids, platform_ids=platform_ids
         )
         if not all_dates:
             return Response(
@@ -1515,10 +1527,15 @@ class PortfolioGrossHistoryView(APIView):
             ticker=""
         )
 
-        all_dates, market_values, net_investments, stock_series, platform_series, stock_platform_series = (
-            _compute_portfolio_history(
-                stocks, user_ids=user_ids, platform_ids=platform_ids
-            )
+        (
+            all_dates,
+            market_values,
+            net_investments,
+            stock_series,
+            platform_series,
+            stock_platform_series,
+        ) = _compute_portfolio_history(
+            stocks, user_ids=user_ids, platform_ids=platform_ids
         )
         if not all_dates:
             return Response(
