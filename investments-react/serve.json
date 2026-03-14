@@ -1,7 +1,7 @@
 {
     "headers": [
         {
-            "source": "/static/**",
+            "source": "/static/(.*)",
             "headers": [
                 {
                     "key": "Cache-Control",
@@ -10,7 +10,7 @@
             ]
         },
         {
-            "source": "**/*.{png,jpg,ico,svg}",
+            "source": "/(.*\\.png|.*\\.jpg|.*\\.ico|.*\\.svg)",
             "headers": [
                 {
                     "key": "Cache-Control",
@@ -19,7 +19,7 @@
             ]
         },
         {
-            "source": "/**",
+            "source": "/(.*)",
             "headers": [
                 {
                     "key": "Cache-Control",
