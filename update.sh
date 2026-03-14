@@ -1,37 +1,39 @@
 #!/bin/bash
 
-# Ask for POSTGRES_PASSWORD input
-read -sp "Enter the POSTGRES_PASSWORD: " POSTGRES_PASSWORD
-echo
+# Update script for investments app
+# Usage: ./update.sh
 
-# Ask for EMAIL_HOST_PASSWORD input
-read -sp "Enter the EMAIL_HOST_PASSWORD: " EMAIL_HOST_PASSWORD
-echo
+set -e  # exit on error
 
-# cd /leipzig
+APP_DIR="~/investments"
+DJANGO_DIR="$APP_DIR/investments-django"
+REACT_DIR="$APP_DIR/investments-react"
+VENV_DIR="$APP_DIR/.venv"
 
-pwd
+echo ">>> Pulling latest changes from git..."
+cd "$APP_DIR"
+git pull
 
-# stop all containers
-docker stop $(docker ps -aq)
+echo ">>> Updating Python dependencies..."
+source "$VENV_DIR/bin/activate"
+pip install -r requirements.txt --quiet
 
-# delete all containers
-docker rm $(docker ps -aq)
+echo ">>> Running Django migrations..."
+python "$DJANGO_DIR/manage.py" migrate
 
-# delete all images
-docker rmi $(docker images -q)
+echo ">>> Restarting Django..."
+sudo systemctl restart investments-django
 
-# delete volumes
-docker volume rm leipzig_react_build
+echo ">>> Updating Node dependencies..."
+cd "$REACT_DIR"
+npm install --silent
 
-# pull from git
-GIT_SSH_COMMAND='ssh -i ~/.ssh/github-leipzig-deploy' git pull origin main
+echo ">>> Building React..."
+npm run build
 
-# rebuild the images
-POSTGRES_PASSWORD=$POSTGRES_PASSWORD EMAIL_HOST_PASSWORD=$EMAIL_HOST_PASSWORD docker-compose build
+echo ">>> Restarting React..."
+sudo systemctl restart investments-react
 
-# run all the containers
-POSTGRES_PASSWORD=$POSTGRES_PASSWORD EMAIL_HOST_PASSWORD=$EMAIL_HOST_PASSWORD docker-compose up -d
-
-# delete all dangling staff and cache
-docker system prune -f --volumes
+echo ""
+echo ">>> Done! Checking services status..."
+sudo systemctl status investments-django investments-react --no-pager
