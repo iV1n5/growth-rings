@@ -8,7 +8,18 @@ from rest_framework import status
 from decimal import Decimal
 import yfinance as yf
 from datetime import date, timedelta
-from ..models import Movement, Stock, SavingsAccount, StockTemplate, TradingPlatform, ETFCountryAllocation, ETFSectorAllocation, StockPriceHistory, DataQualityLog, User
+from ..models import (
+    Movement,
+    Stock,
+    SavingsAccount,
+    StockTemplate,
+    TradingPlatform,
+    ETFCountryAllocation,
+    ETFSectorAllocation,
+    StockPriceHistory,
+    DataQualityLog,
+    User,
+)
 from ..serializers import MovementSerializer
 
 
@@ -45,7 +56,9 @@ class PerformanceView(APIView):
     def get(self, request):
         # Get the by_platform parameter (defaults to True)
         by_platform = request.query_params.get("by_platform", "true").lower() == "true"
-        include_virtual = request.query_params.get("include_virtual", "false").lower() == "true"
+        include_virtual = (
+            request.query_params.get("include_virtual", "false").lower() == "true"
+        )
 
         user_ids = _parse_user_ids(request)
         base_movements = _filter_by_users(Movement.objects.all(), user_ids)
@@ -176,9 +189,7 @@ class PerformanceView(APIView):
 
             # Dividend tax calculations
             tax_dividend = (
-                sum_dividends * tax_percentage
-                if sum_dividends > 0
-                else Decimal("0")
+                sum_dividends * tax_percentage if sum_dividends > 0 else Decimal("0")
             )
             net_dividends = sum_dividends - tax_dividend
 
@@ -189,7 +200,9 @@ class PerformanceView(APIView):
                 if net_investment > 0
                 else Decimal("0")
             )
-            current_value_neat = current_value_gross - tax_value - sum_fees + net_dividends
+            current_value_neat = (
+                current_value_gross - tax_value - sum_fees + net_dividends
+            )
 
             # Total calculations (interest + dividends, including fees)
             total_value_gross = interest_value_gross + sum_dividends
@@ -251,7 +264,9 @@ class PerformanceView(APIView):
             )
 
         # Add sparkline data from StockPriceHistory
-        tickers = set(d.get("stock_ticker") for d in performance_data if d.get("stock_ticker"))
+        tickers = set(
+            d.get("stock_ticker") for d in performance_data if d.get("stock_ticker")
+        )
         if tickers:
             sparkline_map = {}
             for ticker in tickers:
@@ -274,7 +289,9 @@ class PerformanceView(APIView):
 class SavingsPerformanceView(APIView):
     def get(self, request):
         user_ids = _parse_user_ids(request)
-        savings_accounts = SavingsAccount.objects.select_related("trading_platform").all()
+        savings_accounts = SavingsAccount.objects.select_related(
+            "trading_platform"
+        ).all()
         if user_ids is not None:
             savings_accounts = savings_accounts.filter(user_id__in=user_ids)
         today = timezone.now().date()
@@ -362,7 +379,9 @@ class SavingsPerformanceView(APIView):
 
 class PortfolioView(APIView):
     def get(self, request):
-        include_virtual = request.query_params.get("include_virtual", "false").lower() == "true"
+        include_virtual = (
+            request.query_params.get("include_virtual", "false").lower() == "true"
+        )
 
         user_ids = _parse_user_ids(request)
         platform_ids = _parse_platform_ids(request)
@@ -387,7 +406,12 @@ class PortfolioView(APIView):
 
             movements = base_movements.filter(stock_id=stock_id)
 
-            first_buy_date = movements.filter(action="BUY").order_by("date").values_list("date", flat=True).first()
+            first_buy_date = (
+                movements.filter(action="BUY")
+                .order_by("date")
+                .values_list("date", flat=True)
+                .first()
+            )
 
             buy_movements = movements.filter(action="BUY")
             sell_movements = movements.filter(action="SELL")
@@ -447,14 +471,14 @@ class PortfolioView(APIView):
 
             # Dividend tax
             tax_dividend = (
-                sum_dividends * tax_percentage
-                if sum_dividends > 0
-                else Decimal("0")
+                sum_dividends * tax_percentage if sum_dividends > 0 else Decimal("0")
             )
             net_dividends = sum_dividends - tax_dividend
 
             # Total interest = interest + dividends (net of taxes and fees)
-            interest_value_net = interest_value_gross - tax_value - sum_fees + net_dividends
+            interest_value_net = (
+                interest_value_gross - tax_value - sum_fees + net_dividends
+            )
             interest_percentage_gross = (
                 (interest_value_gross / net_investment * 100)
                 if net_investment > 0
@@ -465,7 +489,9 @@ class PortfolioView(APIView):
                 if net_investment > 0
                 else Decimal("0")
             )
-            current_value_net = current_value_gross - tax_value - sum_fees + net_dividends
+            current_value_net = (
+                current_value_gross - tax_value - sum_fees + net_dividends
+            )
 
             # Duration and CAGR
             duration_years = None
@@ -475,7 +501,9 @@ class PortfolioView(APIView):
                 duration_years = round(days_held / 365.25, 2)
                 if duration_years > 0 and net_investment > 0 and current_value_net > 0:
                     ratio = float(current_value_net / net_investment)
-                    annualized_return = round((ratio ** (1 / duration_years) - 1) * 100, 2)
+                    annualized_return = round(
+                        (ratio ** (1 / duration_years) - 1) * 100, 2
+                    )
 
             portfolio_data.append(
                 {
@@ -492,11 +520,15 @@ class PortfolioView(APIView):
             )
 
         # --- Savings accounts (active only) ---
-        savings_accounts = SavingsAccount.objects.select_related("trading_platform").all()
+        savings_accounts = SavingsAccount.objects.select_related(
+            "trading_platform"
+        ).all()
         if user_ids is not None:
             savings_accounts = savings_accounts.filter(user_id__in=user_ids)
         if platform_ids is not None:
-            savings_accounts = savings_accounts.filter(trading_platform_id__in=platform_ids)
+            savings_accounts = savings_accounts.filter(
+                trading_platform_id__in=platform_ids
+            )
 
         for sa in savings_accounts:
             amount = sa.amount
@@ -529,7 +561,9 @@ class PortfolioView(APIView):
 
             # Duration and annualized return for savings
             sa_duration_years = round(float(duration_years), 2)
-            sa_annualized_return = round(float(yearly_rate * (1 - tax_percentage) * 100), 2)
+            sa_annualized_return = round(
+                float(yearly_rate * (1 - tax_percentage) * 100), 2
+            )
 
             portfolio_data.append(
                 {
@@ -589,6 +623,7 @@ class BulkInvestView(APIView):
         date_str = request.data.get("date")
         if date_str:
             from datetime import datetime
+
             invest_date = datetime.strptime(date_str, "%Y-%m-%d").date()
         else:
             invest_date = timezone.now().date()
@@ -605,7 +640,9 @@ class BulkInvestView(APIView):
                 continue
 
             try:
-                template = StockTemplate.objects.select_related("stock").get(id=template_id)
+                template = StockTemplate.objects.select_related("stock").get(
+                    id=template_id
+                )
             except StockTemplate.DoesNotExist:
                 errors.append(f"StockTemplate {template_id} not found")
                 continue
@@ -691,23 +728,27 @@ def _compute_allocation(exclude_virtual=True, user_ids=None):
                 country_weighted[alloc.country] = (
                     country_weighted.get(alloc.country, 0) + pct
                 )
-                country_stocks.setdefault(alloc.country, []).append({
-                    "name": stock_name,
-                    "value": round(net_value, 2),
-                    "percentage": round(float(alloc.percentage), 2),
-                    "weight": round(weight * 100, 2),
-                })
+                country_stocks.setdefault(alloc.country, []).append(
+                    {
+                        "name": stock_name,
+                        "value": round(net_value, 2),
+                        "percentage": round(float(alloc.percentage), 2),
+                        "weight": round(weight * 100, 2),
+                    }
+                )
             for alloc in stock.sector_allocations.all():
                 sector_weighted[alloc.sector] = (
                     sector_weighted.get(alloc.sector, 0)
                     + float(alloc.percentage) * weight
                 )
-                sector_stocks.setdefault(alloc.sector, []).append({
-                    "name": stock_name,
-                    "value": round(net_value, 2),
-                    "percentage": round(float(alloc.percentage), 2),
-                    "weight": round(weight * 100, 2),
-                })
+                sector_stocks.setdefault(alloc.sector, []).append(
+                    {
+                        "name": stock_name,
+                        "value": round(net_value, 2),
+                        "percentage": round(float(alloc.percentage), 2),
+                        "weight": round(weight * 100, 2),
+                    }
+                )
         else:
             if not stock.country or not stock.sector:
                 stock.fetch_country_sector()
@@ -716,22 +757,26 @@ def _compute_allocation(exclude_virtual=True, user_ids=None):
                 country_weighted[stock.country] = (
                     country_weighted.get(stock.country, 0) + 100.0 * weight
                 )
-                country_stocks.setdefault(stock.country, []).append({
-                    "name": stock_name,
-                    "value": round(net_value, 2),
-                    "percentage": 100.0,
-                    "weight": round(weight * 100, 2),
-                })
+                country_stocks.setdefault(stock.country, []).append(
+                    {
+                        "name": stock_name,
+                        "value": round(net_value, 2),
+                        "percentage": 100.0,
+                        "weight": round(weight * 100, 2),
+                    }
+                )
             if stock.sector:
                 sector_weighted[stock.sector] = (
                     sector_weighted.get(stock.sector, 0) + 100.0 * weight
                 )
-                sector_stocks.setdefault(stock.sector, []).append({
-                    "name": stock_name,
-                    "value": round(net_value, 2),
-                    "percentage": 100.0,
-                    "weight": round(weight * 100, 2),
-                })
+                sector_stocks.setdefault(stock.sector, []).append(
+                    {
+                        "name": stock_name,
+                        "value": round(net_value, 2),
+                        "percentage": 100.0,
+                        "weight": round(weight * 100, 2),
+                    }
+                )
 
     countries = sorted(
         [
@@ -772,10 +817,12 @@ def _compute_allocation(exclude_virtual=True, user_ids=None):
     for k, v in country_weighted.items():
         continent = get_continent(k) or "Other"
         continent_weighted[continent] = continent_weighted.get(continent, 0) + v
-        continent_countries.setdefault(continent, []).append({
-            "name": k,
-            "percentage": round(v, 2),
-        })
+        continent_countries.setdefault(continent, []).append(
+            {
+                "name": k,
+                "percentage": round(v, 2),
+            }
+        )
     continents = sorted(
         [
             {
@@ -799,11 +846,18 @@ def _compute_allocation(exclude_virtual=True, user_ids=None):
 class ETFAllocationView(APIView):
     def get(self, request):
         user_ids = _parse_user_ids(request)
-        countries, sectors, continents = _compute_allocation(exclude_virtual=True, user_ids=user_ids)
+        countries, sectors, continents = _compute_allocation(
+            exclude_virtual=True, user_ids=user_ids
+        )
 
-        last_sync = Stock.objects.filter(
-            stock_type__in=["ETF", "STOCK"], last_etf_sync__isnull=False
-        ).order_by("-last_etf_sync").values_list("last_etf_sync", flat=True).first()
+        last_sync = (
+            Stock.objects.filter(
+                stock_type__in=["ETF", "STOCK"], last_etf_sync__isnull=False
+            )
+            .order_by("-last_etf_sync")
+            .values_list("last_etf_sync", flat=True)
+            .first()
+        )
 
         result = {
             "countries": countries,
@@ -813,9 +867,13 @@ class ETFAllocationView(APIView):
         }
 
         # Include simulation data only when virtual movements exist
-        has_virtual = _filter_by_users(Movement.objects.filter(virtual=True), user_ids).exists()
+        has_virtual = _filter_by_users(
+            Movement.objects.filter(virtual=True), user_ids
+        ).exists()
         if has_virtual:
-            sim_countries, sim_sectors, sim_continents = _compute_allocation(exclude_virtual=False, user_ids=user_ids)
+            sim_countries, sim_sectors, sim_continents = _compute_allocation(
+                exclude_virtual=False, user_ids=user_ids
+            )
             result["sim_countries"] = sim_countries
             result["sim_sectors"] = sim_sectors
             result["sim_continents"] = sim_continents
@@ -828,7 +886,10 @@ class SyncETFAllocationsView(APIView):
     def get(self, request):
         """Return available scraper sources."""
         from ..scrapers import SCRAPERS
-        sources = [{"value": key, "label": cfg["label"]} for key, cfg in SCRAPERS.items()]
+
+        sources = [
+            {"value": key, "label": cfg["label"]} for key, cfg in SCRAPERS.items()
+        ]
         return Response(sources)
 
     def post(self, request):
@@ -840,7 +901,9 @@ class SyncETFAllocationsView(APIView):
         scraper_cfg = SCRAPERS.get(source)
         if not scraper_cfg:
             return Response(
-                {"error": f"Unknown source: {source}. Available: {list(SCRAPERS.keys())}"},
+                {
+                    "error": f"Unknown source: {source}. Available: {list(SCRAPERS.keys())}"
+                },
                 status=status.HTTP_400_BAD_REQUEST,
             )
         scrape_fn = scraper_cfg["fn"]
@@ -848,7 +911,11 @@ class SyncETFAllocationsView(APIView):
         if stock_id:
             etf_stocks = Stock.objects.filter(id=stock_id, stock_type="ETF")
         else:
-            etf_stocks = Stock.objects.filter(stock_type="ETF").exclude(isin__isnull=True).exclude(isin="")
+            etf_stocks = (
+                Stock.objects.filter(stock_type="ETF")
+                .exclude(isin__isnull=True)
+                .exclude(isin="")
+            )
 
         results = []
         errors = []
@@ -882,11 +949,13 @@ class SyncETFAllocationsView(APIView):
                 stock.last_etf_sync = timezone.now()
                 stock.save(update_fields=["last_etf_sync"])
 
-                results.append({
-                    "stock": stock.name,
-                    "countries": len(data.get("countries", [])),
-                    "sectors": len(data.get("sectors", [])),
-                })
+                results.append(
+                    {
+                        "stock": stock.name,
+                        "countries": len(data.get("countries", [])),
+                        "sectors": len(data.get("sectors", [])),
+                    }
+                )
             except Exception as e:
                 errors.append(f"{stock.name}: {str(e)}")
 
@@ -909,12 +978,23 @@ class StockHistoryView(APIView):
         user_ids = _parse_user_ids(request)
 
         # All stocks that have at least one non-virtual movement
-        stock_ids = _filter_by_users(Movement.objects.filter(virtual=False), user_ids).values_list("stock_id", flat=True).distinct()
-        stocks = Stock.objects.filter(id__in=stock_ids, ticker__isnull=False).exclude(ticker="")
+        stock_ids = (
+            _filter_by_users(Movement.objects.filter(virtual=False), user_ids)
+            .values_list("stock_id", flat=True)
+            .distinct()
+        )
+        stocks = Stock.objects.filter(id__in=stock_ids, ticker__isnull=False).exclude(
+            ticker=""
+        )
 
         # Pre-load all non-virtual movements grouped by stock
         all_movements = (
-            _filter_by_users(Movement.objects.filter(stock__in=stocks, action__in=["BUY", "SELL"], virtual=False), user_ids)
+            _filter_by_users(
+                Movement.objects.filter(
+                    stock__in=stocks, action__in=["BUY", "SELL"], virtual=False
+                ),
+                user_ids,
+            )
             .order_by("date")
             .values("stock_id", "date", "action", "quantity")
         )
@@ -923,10 +1003,14 @@ class StockHistoryView(APIView):
             movements_by_stock.setdefault(m["stock_id"], []).append(m)
 
         # Ensure price history is up to date for each stock
-        quality_logs = self._refresh_price_history(stocks, movements_by_stock, yesterday)
+        quality_logs = self._refresh_price_history(
+            stocks, movements_by_stock, yesterday
+        )
 
         # Determine the global date range (first movement → today)
-        first_date = Movement.objects.filter(stock__in=stocks, virtual=False).aggregate(Min("date"))["date__min"]
+        first_date = Movement.objects.filter(stock__in=stocks, virtual=False).aggregate(
+            Min("date")
+        )["date__min"]
         if not first_date:
             return Response({"dates": [], "series": []})
 
@@ -995,11 +1079,13 @@ class StockHistoryView(APIView):
                 else:
                     data.append(None)
 
-            series.append({
-                "id": sid,
-                "name": stock.name or stock.ticker,
-                "data": data,
-            })
+            series.append(
+                {
+                    "id": sid,
+                    "name": stock.name or stock.ticker,
+                    "data": data,
+                }
+            )
 
         response_data = {
             "dates": [d.isoformat() for d in all_dates],
@@ -1049,7 +1135,10 @@ class StockHistoryView(APIView):
 
             try:
                 ticker = yf.Ticker(stock.ticker)
-                hist = ticker.history(start=fetch_from.isoformat(), end=(yesterday + timedelta(days=1)).isoformat())
+                hist = ticker.history(
+                    start=fetch_from.isoformat(),
+                    end=(yesterday + timedelta(days=1)).isoformat(),
+                )
                 currency = ticker.info.get("currency", "EUR")
 
                 rows = []
@@ -1074,12 +1163,14 @@ class StockHistoryView(APIView):
                         )
                         quality_logs.append(log)
                         continue
-                    rows.append(StockPriceHistory(
-                        stock=stock,
-                        date=row_date,
-                        close_price=round(float(row["Close"]), 4),
-                        currency=currency,
-                    ))
+                    rows.append(
+                        StockPriceHistory(
+                            stock=stock,
+                            date=row_date,
+                            close_price=round(float(row["Close"]), 4),
+                            currency=currency,
+                        )
+                    )
 
                 if rows:
                     StockPriceHistory.objects.bulk_create(rows, ignore_conflicts=True)
@@ -1099,28 +1190,48 @@ class StockHistoryView(APIView):
         return quality_logs
 
 
-def _compute_portfolio_history(stocks, user_ids=None):
+def _compute_portfolio_history(stocks, user_ids=None, platform_ids=None):
     """
     Shared logic for computing daily market_value and net_investment across a set of stocks.
-    Returns (all_dates, market_values, net_investments) as parallel lists.
+    Tracks movements per (stock, platform) so that per-platform aggregates are also correct.
+    Returns (all_dates, market_values, net_investments, stock_series, platform_series).
     """
     today = date.today()
     yesterday = today - timedelta(days=1)
 
-    all_movements = (
-        _filter_by_users(Movement.objects.filter(stock__in=stocks, action__in=["BUY", "SELL"], virtual=False), user_ids)
-        .order_by("date")
-        .values("stock_id", "date", "action", "quantity", "unit_value")
+    movements_qs = _filter_by_users(
+        Movement.objects.filter(
+            stock__in=stocks, action__in=["BUY", "SELL"], virtual=False
+        ),
+        user_ids,
     )
-    movements_by_stock = {}
+    if platform_ids:
+        movements_qs = movements_qs.filter(trading_platform_id__in=platform_ids)
+
+    # Fetch movements including platform id
+    all_movements = movements_qs.order_by("date").values(
+        "stock_id", "trading_platform_id", "date", "action", "quantity", "unit_value"
+    )
+
+    # Build per-(stock, platform) and per-stock movement lists
+    movements_by_stock = {}  # for price-history refresh
+    sp_movements = {}  # (stock_id, platform_id) -> [movements]
+    platform_names_needed = set()  # platform ids seen in movements
+
     for m in all_movements:
-        movements_by_stock.setdefault(m["stock_id"], []).append(m)
+        sid, pid = m["stock_id"], m["trading_platform_id"]
+        movements_by_stock.setdefault(sid, []).append(m)
+        sp_movements.setdefault((sid, pid), []).append(m)
+        platform_names_needed.add(pid)
 
     StockHistoryView()._refresh_price_history(stocks, movements_by_stock, yesterday)
 
-    first_date = Movement.objects.filter(stock__in=stocks, virtual=False).aggregate(Min("date"))["date__min"]
+    first_mov_qs = Movement.objects.filter(stock__in=stocks, virtual=False)
+    if platform_ids:
+        first_mov_qs = first_mov_qs.filter(trading_platform_id__in=platform_ids)
+    first_date = first_mov_qs.aggregate(Min("date"))["date__min"]
     if not first_date:
-        return [], [], []
+        return [], [], [], [], []
 
     all_prices = (
         StockPriceHistory.objects.filter(stock__in=stocks, date__gte=first_date)
@@ -1138,7 +1249,7 @@ def _compute_portfolio_history(stocks, user_ids=None):
         set(d for prices in prices_by_stock.values() for d in prices.keys())
     )
     if not all_dates:
-        return [], [], []
+        return [], [], [], [], []
 
     fx_by_stock = {}
     for stock in stocks:
@@ -1153,18 +1264,20 @@ def _compute_portfolio_history(stocks, user_ids=None):
             rate = stock.get_exchange_rate_to_eur(sample_currency)
             fx_by_stock[stock.id] = float(rate) if rate else 1.0
 
-    stock_states = {}
-    for stock in stocks:
-        sid = stock.id
-        stock_states[sid] = {
-            "mov_iter": iter(movements_by_stock.get(sid, [])),
-            "current_mov": None,
+    # Per-(stock, platform) movement states
+    sp_states = {}
+    for key, movs in sp_movements.items():
+        it = iter(movs)
+        sp_states[key] = {
+            "mov_iter": it,
+            "current_mov": next(it, None),
             "shares": 0.0,
             "total_bought": 0.0,
             "total_sold": 0.0,
-            "last_price": None,
         }
-        stock_states[sid]["current_mov"] = next(stock_states[sid]["mov_iter"], None)
+
+    # Last price per stock (price is stock-level, not platform-level)
+    stock_last_price = {stock.id: None for stock in stocks}
 
     current_values = {}
     for stock in stocks:
@@ -1172,23 +1285,29 @@ def _compute_portfolio_history(stocks, user_ids=None):
         if cv is not None:
             current_values[stock.id] = float(cv)
 
-    # Per-stock series
     per_stock_mv = {stock.id: [] for stock in stocks}
     per_stock_ni = {stock.id: [] for stock in stocks}
+    per_platform_mv = {pid: [] for pid in platform_names_needed}
+    per_platform_ni = {pid: [] for pid in platform_names_needed}
 
     market_values = []
     net_investments = []
     last_date = all_dates[-1] if all_dates else None
-    for d in all_dates:
-        total_market_value = 0.0
-        total_net_investment = 0.0
-        is_last = (d == last_date)
 
+    for d in all_dates:
+        is_last = d == last_date
+
+        # Update last known price per stock
         for stock in stocks:
-            sid = stock.id
-            state = stock_states[sid]
+            prices = prices_by_stock.get(stock.id, {})
+            if d in prices:
+                stock_last_price[stock.id] = prices[d][0]
+
+        stock_totals = {stock.id: [0.0, 0.0] for stock in stocks}  # [mv, ni]
+        platform_totals = {pid: [0.0, 0.0] for pid in platform_names_needed}
+
+        for (sid, pid), state in sp_states.items():
             fx = fx_by_stock[sid]
-            prices = prices_by_stock.get(sid, {})
 
             while state["current_mov"] and state["current_mov"]["date"] <= d:
                 m = state["current_mov"]
@@ -1202,42 +1321,63 @@ def _compute_portfolio_history(stocks, user_ids=None):
                     state["total_sold"] += cost
                 state["current_mov"] = next(state["mov_iter"], None)
 
-            if d in prices:
-                state["last_price"] = prices[d][0]
-
-            stock_mv = 0.0
-            stock_ni = 0.0
+            sp_mv = 0.0
+            sp_ni = 0.0
             if state["shares"] > 0:
                 if is_last and sid in current_values:
-                    stock_mv = state["shares"] * current_values[sid]
-                elif state["last_price"] is not None:
-                    stock_mv = state["shares"] * state["last_price"] * fx
+                    sp_mv = state["shares"] * current_values[sid]
+                elif stock_last_price[sid] is not None:
+                    sp_mv = state["shares"] * stock_last_price[sid] * fx
                 else:
-                    # No price data yet — use cost basis as proxy (assumes 0% return)
-                    stock_mv = state["total_bought"] - state["total_sold"]
+                    sp_mv = state["total_bought"] - state["total_sold"]
+                sp_ni = state["total_bought"] - state["total_sold"]
 
-                stock_ni = state["total_bought"] - state["total_sold"]
+            stock_totals[sid][0] += sp_mv
+            stock_totals[sid][1] += sp_ni
+            platform_totals[pid][0] += sp_mv
+            platform_totals[pid][1] += sp_ni
 
-            per_stock_mv[sid].append(stock_mv)
-            per_stock_ni[sid].append(stock_ni)
-            total_market_value += stock_mv
-            total_net_investment += stock_ni
+        total_mv = sum(v[0] for v in stock_totals.values())
+        total_ni = sum(v[1] for v in stock_totals.values())
+        market_values.append(total_mv)
+        net_investments.append(total_ni)
 
-        market_values.append(total_market_value)
-        net_investments.append(total_net_investment)
+        for sid, (smv, sni) in stock_totals.items():
+            per_stock_mv[sid].append(smv)
+            per_stock_ni[sid].append(sni)
+        for pid, (pmv, pni) in platform_totals.items():
+            per_platform_mv[pid].append(pmv)
+            per_platform_ni[pid].append(pni)
 
-    stock_series = []
-    for stock in stocks:
-        sid = stock.id
-        stock_series.append({
+    stock_series = [
+        {
             "id": sid,
             "name": stock.name or stock.ticker,
             "stock_type": stock.stock_type,
             "market_values": per_stock_mv[sid],
             "net_investments": per_stock_ni[sid],
-        })
+        }
+        for stock in stocks
+        for sid in [stock.id]
+    ]
 
-    return all_dates, market_values, net_investments, stock_series
+    # Fetch platform names
+    platform_name_map = dict(
+        TradingPlatform.objects.filter(id__in=platform_names_needed).values_list(
+            "id", "name"
+        )
+    )
+    platform_series = [
+        {
+            "id": pid,
+            "name": platform_name_map.get(pid, str(pid)),
+            "market_values": per_platform_mv[pid],
+            "net_investments": per_platform_ni[pid],
+        }
+        for pid in platform_names_needed
+    ]
+
+    return all_dates, market_values, net_investments, stock_series, platform_series
 
 
 class PortfolioReturnHistoryView(APIView):
@@ -1248,12 +1388,63 @@ class PortfolioReturnHistoryView(APIView):
 
     def get(self, request):
         user_ids = _parse_user_ids(request)
-        stock_ids = _filter_by_users(Movement.objects.filter(virtual=False), user_ids).values_list("stock_id", flat=True).distinct()
-        stocks = Stock.objects.filter(id__in=stock_ids, ticker__isnull=False).exclude(ticker="")
+        platform_ids_param = request.GET.getlist("platform_ids")
+        platform_ids = [int(p) for p in platform_ids_param if p.isdigit()] or None
 
-        all_dates, market_values, net_investments, stock_series = _compute_portfolio_history(stocks, user_ids=user_ids)
+        # Always return all platforms for the dropdown (unfiltered)
+        all_platform_qs = (
+            _filter_by_users(Movement.objects.filter(virtual=False), user_ids)
+            .values("trading_platform_id", "trading_platform__name")
+            .distinct()
+        )
+        platforms = [
+            {"id": row["trading_platform_id"], "name": row["trading_platform__name"]}
+            for row in all_platform_qs
+        ]
+
+        # Filter stocks to those with movements on the selected platforms
+        base_movements = _filter_by_users(
+            Movement.objects.filter(virtual=False), user_ids
+        )
+        if platform_ids:
+            base_movements = base_movements.filter(trading_platform_id__in=platform_ids)
+        stock_ids = base_movements.values_list("stock_id", flat=True).distinct()
+        stocks = Stock.objects.filter(id__in=stock_ids, ticker__isnull=False).exclude(
+            ticker=""
+        )
+
+        all_dates, market_values, net_investments, stock_series, platform_series = (
+            _compute_portfolio_history(
+                stocks, user_ids=user_ids, platform_ids=platform_ids
+            )
+        )
         if not all_dates:
-            return Response({"dates": [], "returns": [], "stocks": []})
+            return Response(
+                {
+                    "dates": [],
+                    "returns": [],
+                    "stocks": [],
+                    "platform_series": [],
+                    "platforms": platforms,
+                }
+            )
+
+        # Enrich stock_series with all platform_ids for each stock
+        platform_qs = (
+            _filter_by_users(
+                Movement.objects.filter(stock__in=stocks, virtual=False), user_ids
+            )
+            .values("stock_id", "trading_platform_id")
+            .distinct()
+        )
+        stock_platform_map = {}
+        for row in platform_qs:
+            stock_platform_map.setdefault(row["stock_id"], set()).add(
+                row["trading_platform_id"]
+            )
+
+        for s in stock_series:
+            s["platform_ids"] = list(stock_platform_map.get(s["id"], []))
 
         returns = []
         for mv, ni in zip(market_values, net_investments):
@@ -1263,11 +1454,15 @@ class PortfolioReturnHistoryView(APIView):
             else:
                 returns.append(0.0)
 
-        return Response({
-            "dates": [d.isoformat() for d in all_dates],
-            "returns": returns,
-            "stocks": stock_series,
-        })
+        return Response(
+            {
+                "dates": [d.isoformat() for d in all_dates],
+                "returns": returns,
+                "stocks": stock_series,
+                "platform_series": platform_series,
+                "platforms": platforms,
+            }
+        )
 
 
 class PortfolioGrossHistoryView(APIView):
@@ -1278,20 +1473,30 @@ class PortfolioGrossHistoryView(APIView):
 
     def get(self, request):
         user_ids = _parse_user_ids(request)
-        stock_ids = _filter_by_users(Movement.objects.filter(virtual=False), user_ids).values_list("stock_id", flat=True).distinct()
-        stocks = Stock.objects.filter(id__in=stock_ids, ticker__isnull=False).exclude(ticker="")
+        stock_ids = (
+            _filter_by_users(Movement.objects.filter(virtual=False), user_ids)
+            .values_list("stock_id", flat=True)
+            .distinct()
+        )
+        stocks = Stock.objects.filter(id__in=stock_ids, ticker__isnull=False).exclude(
+            ticker=""
+        )
 
-        all_dates, market_values, net_investments, stock_series = _compute_portfolio_history(stocks, user_ids=user_ids)
+        all_dates, market_values, net_investments, stock_series, _platform_series = (
+            _compute_portfolio_history(stocks, user_ids=user_ids)
+        )
         if not all_dates:
             return Response({"dates": [], "values": [], "stocks": []})
 
         values = [round(mv - ni, 2) for mv, ni in zip(market_values, net_investments)]
 
-        return Response({
-            "dates": [d.isoformat() for d in all_dates],
-            "values": values,
-            "stocks": stock_series,
-        })
+        return Response(
+            {
+                "dates": [d.isoformat() for d in all_dates],
+                "values": values,
+                "stocks": stock_series,
+            }
+        )
 
 
 class UsersListView(APIView):
@@ -1300,7 +1505,9 @@ class UsersListView(APIView):
     def get(self, request):
         current_user_id = request.user.id if request.user.is_authenticated else None
         users = User.objects.filter(is_active=True).order_by("first_name")
-        return Response({
-            "users": [{"id": u.id, "name": u.first_name} for u in users],
-            "current_user_id": current_user_id,
-        })
+        return Response(
+            {
+                "users": [{"id": u.id, "name": u.first_name} for u in users],
+                "current_user_id": current_user_id,
+            }
+        )
