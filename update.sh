@@ -16,7 +16,7 @@ git pull
 
 echo ">>> Updating Python dependencies..."
 source "$VENV_DIR/bin/activate"
-pip install -r requirements.txt --quiet
+pip install -r "$DJANGO_DIR/requirements.txt" --quiet
 
 echo ">>> Running Django migrations..."
 python "$DJANGO_DIR/manage.py" migrate
