@@ -29,6 +29,7 @@ export default function PortfolioReturn() {
   const [selectedStockIds, setSelectedStockIds] = useState([]);
   const [compareMode, setCompareMode] = useState(false);
   const [showEvents, setShowEvents] = useState(true);
+  const [normalizeMode, setNormalizeMode] = useState(false);
   const { userIdsParam } = useUserFilter();
 
   const fetchData = useCallback(async () => {
@@ -77,18 +78,22 @@ export default function PortfolioReturn() {
     if (!selected.length) return [];
 
     const len = allDates.length;
-    const returns = [];
-    for (let i = 0; i < len; i++) {
-      let totalMv = 0;
-      let totalNi = 0;
-      for (const s of selected) {
-        totalMv += s.market_values[i] || 0;
-        totalNi += s.net_investments[i] || 0;
-      }
-      returns.push(totalNi > 0 ? Math.round(((totalMv - totalNi) / totalNi) * 10000) / 100 : 0);
-    }
-    return returns;
-  }, [allDates, allStocks, effectiveIds]);
+
+    // Pre-compute totals
+    const totals = Array.from({ length: len }, (_, i) => {
+      let mv = 0, ni = 0;
+      for (const s of selected) { mv += s.market_values[i] || 0; ni += s.net_investments[i] || 0; }
+      return { mv, ni };
+    });
+
+    // In normalize mode, divide by the last day's net investment (constant denominator)
+    const lastNi = totals[len - 1]?.ni || 1;
+
+    return totals.map(({ mv, ni }) => {
+      const denominator = normalizeMode ? lastNi : ni;
+      return denominator > 0 ? Math.round(((mv - ni) / denominator) * 10000) / 100 : 0;
+    });
+  }, [allDates, allStocks, effectiveIds, normalizeMode]);
 
   // Compute per-stock returns for compare mode
   const perStockReturns = useMemo(() => {
@@ -96,15 +101,17 @@ export default function PortfolioReturn() {
     const selected = allStocks.filter((s) => effectiveIds.includes(s.id));
     return selected.map((s) => {
       const len = allDates.length;
+      const lastNi = s.net_investments[len - 1] || 1;
       const returns = [];
       for (let i = 0; i < len; i++) {
         const mv = s.market_values[i] || 0;
         const ni = s.net_investments[i] || 0;
-        returns.push(ni > 0 ? Math.round(((mv - ni) / ni) * 10000) / 100 : 0);
+        const denominator = normalizeMode ? lastNi : ni;
+        returns.push(denominator > 0 ? Math.round(((mv - ni) / denominator) * 10000) / 100 : 0);
       }
       return { id: s.id, name: s.name, returns };
     });
-  }, [compareMode, allDates, allStocks, effectiveIds]);
+  }, [compareMode, allDates, allStocks, effectiveIds, normalizeMode]);
 
   // Filter by selected range
   const rangeStartIdx = useMemo(() => {
@@ -199,6 +206,14 @@ export default function PortfolioReturn() {
             size="small"
           />{" "}
           <span style={{ fontSize: 13, color: "#888" }}>Events</span>
+        </div>
+        <div>
+          <Switch
+            checked={normalizeMode}
+            onChange={setNormalizeMode}
+            size="small"
+          />{" "}
+          <span style={{ fontSize: 13, color: "#888" }}>Normalized</span>
         </div>
       </div>
       <Spin spinning={loading}>
