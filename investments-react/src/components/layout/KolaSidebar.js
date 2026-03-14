@@ -18,7 +18,7 @@ import PercentIcon from "@mui/icons-material/Percent";
 import SwapHorizIcon from "@mui/icons-material/SwapHoriz";
 import CategoryIcon from "@mui/icons-material/Category";
 import BugReportIcon from "@mui/icons-material/BugReport";
-import StackedLineChartIcon from "@mui/icons-material/StackedLineChart";
+import SsidChartIcon from "@mui/icons-material/SsidChart";
 import WarningIcon from "@mui/icons-material/Warning";
 
 const { Sider } = Layout;
@@ -74,7 +74,7 @@ const items = [
       },
       {
         key: "portfolio-value",
-        icon: <StackedLineChartIcon />,
+        icon: <SsidChartIcon />,
         permission: "",
         label: <Link to="/portfoliovalue/">Value €</Link>,
       },

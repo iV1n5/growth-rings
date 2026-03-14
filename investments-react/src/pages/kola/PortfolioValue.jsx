@@ -2,7 +2,7 @@ import React, { useState, useCallback, useEffect, useMemo } from "react";
 import axiosService from "../../helpers/axios";
 import { Spin, Segmented, Select, Switch, Divider } from "antd";
 import { LineChart, ChartsReferenceLine } from "@mui/x-charts";
-import StackedLineChartIcon from "@mui/icons-material/StackedLineChart";
+import SsidChartIcon from "@mui/icons-material/SsidChart";
 import { useUserFilter } from "../../hooks/userFilterContext";
 
 const RANGES = [
@@ -253,7 +253,7 @@ export default function PortfolioValue() {
   return (
     <div>
       <h1>
-        <StackedLineChartIcon
+        <SsidChartIcon
           sx={{ fontSize: 28, verticalAlign: "middle", mr: 1, mb: "2px" }}
         />{" "}
         Portfolio Value €
