@@ -976,27 +976,42 @@ class StockHistoryView(APIView):
         today = date.today()
         yesterday = today - timedelta(days=1)
         user_ids = _parse_user_ids(request)
+        platform_ids_param = request.GET.getlist("platform_ids")
+        platform_ids = [int(p) for p in platform_ids_param if p.isdigit()] or None
 
-        # All stocks that have at least one non-virtual movement
-        stock_ids = (
+        # Always return all platforms for the dropdown (unfiltered)
+        all_platform_qs = (
             _filter_by_users(Movement.objects.filter(virtual=False), user_ids)
-            .values_list("stock_id", flat=True)
+            .values("trading_platform_id", "trading_platform__name")
             .distinct()
         )
+        platforms = [
+            {"id": row["trading_platform_id"], "name": row["trading_platform__name"]}
+            for row in all_platform_qs
+        ]
+
+        # All stocks that have at least one non-virtual movement (filtered by platform)
+        base_movements = _filter_by_users(
+            Movement.objects.filter(virtual=False), user_ids
+        )
+        if platform_ids:
+            base_movements = base_movements.filter(trading_platform_id__in=platform_ids)
+        stock_ids = base_movements.values_list("stock_id", flat=True).distinct()
         stocks = Stock.objects.filter(id__in=stock_ids, ticker__isnull=False).exclude(
             ticker=""
         )
 
-        # Pre-load all non-virtual movements grouped by stock
-        all_movements = (
-            _filter_by_users(
-                Movement.objects.filter(
-                    stock__in=stocks, action__in=["BUY", "SELL"], virtual=False
-                ),
-                user_ids,
-            )
-            .order_by("date")
-            .values("stock_id", "date", "action", "quantity")
+        # Pre-load all non-virtual movements grouped by stock (filtered by platform)
+        mov_qs = _filter_by_users(
+            Movement.objects.filter(
+                stock__in=stocks, action__in=["BUY", "SELL"], virtual=False
+            ),
+            user_ids,
+        )
+        if platform_ids:
+            mov_qs = mov_qs.filter(trading_platform_id__in=platform_ids)
+        all_movements = mov_qs.order_by("date").values(
+            "stock_id", "date", "action", "quantity"
         )
         movements_by_stock = {}
         for m in all_movements:
@@ -1090,6 +1105,7 @@ class StockHistoryView(APIView):
         response_data = {
             "dates": [d.isoformat() for d in all_dates],
             "series": series,
+            "platforms": platforms,
         }
         if quality_logs:
             response_data["data_quality_warnings"] = [

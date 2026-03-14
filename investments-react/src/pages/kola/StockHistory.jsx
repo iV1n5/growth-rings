@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useEffect, useMemo } from "react";
 import axiosService from "../../helpers/axios";
-import { Spin, Segmented, Switch, notification } from "antd";
+import { Spin, Segmented, Switch, Select, Divider, notification } from "antd";
 import { LineChart, ChartsReferenceLine } from "@mui/x-charts";
 import AreaChartIcon from "@mui/icons-material/AreaChart";
 import { useUserFilter } from "../../hooks/userFilterContext";
@@ -30,17 +30,23 @@ export default function StockHistory() {
   const [selectedStocks, setSelectedStocks] = useState(null);
   const [highlightedId, setHighlightedId] = useState(null);
   const [showEvents, setShowEvents] = useState(true);
+  const [selectedPlatformIds, setSelectedPlatformIds] = useState([]);
+  const [platforms, setPlatforms] = useState([]);
   const { userIdsParam } = useUserFilter();
 
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
+      const platformParam = selectedPlatformIds.length
+        ? selectedPlatformIds.map((id) => `platform_ids=${id}`).join("&")
+        : "";
       const [response, eventsResponse] = await Promise.all([
-        axiosService.get(`nala/api/stock-history/?${userIdsParam}`),
+        axiosService.get(`nala/api/stock-history/?${userIdsParam}${platformParam ? `&${platformParam}` : ""}`),
         axiosService.get("nala/api/world-events/"),
       ]);
       setAllDates(response.data.dates || []);
       setAllSeries(response.data.series || []);
+      setPlatforms(response.data.platforms || []);
       setWorldEvents(eventsResponse.data || []);
       if (response.data.data_quality_warnings?.length) {
         response.data.data_quality_warnings.forEach((w) => {
@@ -56,7 +62,7 @@ export default function StockHistory() {
     } finally {
       setLoading(false);
     }
-  }, [userIdsParam]);
+  }, [userIdsParam, selectedPlatformIds]);
 
   useEffect(() => {
     fetchData();
@@ -68,6 +74,11 @@ export default function StockHistory() {
       setSelectedStocks(allSeries.map((s) => s.id));
     }
   }, [allSeries, selectedStocks]);
+
+  const platformOptions = useMemo(
+    () => platforms.map((p) => ({ label: p.name, value: p.id })),
+    [platforms]
+  );
 
   // Assign a fixed color to each stock based on its original position
   const colorMap = {};
@@ -115,18 +126,32 @@ export default function StockHistory() {
   return (
     <div>
       <h1><AreaChartIcon sx={{ fontSize: 28, verticalAlign: "middle", mr: 1, mb: "2px" }} /> Portfolio History</h1>
-      <div style={{ marginBottom: 8, display: "flex", alignItems: "center", gap: 16 }}>
-        <Segmented
-          options={RANGES.map((r) => r.label)}
-          value={range}
-          onChange={setRange}
-        />
-        <div>
+      <div style={{ marginBottom: 8, display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", justifyContent: "space-between" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+          <Segmented
+            options={RANGES.map((r) => r.label)}
+            value={range}
+            onChange={setRange}
+          />
+          <Divider type="vertical" style={{ height: 24, margin: 0 }} />
+          <Select
+            mode="multiple"
+            value={selectedPlatformIds}
+            onChange={(ids) => { setSelectedPlatformIds(ids); setSelectedStocks(null); }}
+            options={platformOptions}
+            style={{ minWidth: 160 }}
+            placeholder="All platforms"
+            optionFilterProp="label"
+            allowClear
+            maxTagCount="responsive"
+          />
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
           <Switch
             checked={showEvents}
             onChange={setShowEvents}
             size="small"
-          />{" "}
+          />
           <span style={{ fontSize: 13, color: "#888" }}>Events</span>
         </div>
       </div>
