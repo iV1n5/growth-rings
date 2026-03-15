@@ -82,7 +82,7 @@ export default function Performance() {
     data.forEach((record) => {
       if (record.stock_type === "ETC") return;
       const name = record.stock_name || "Other";
-      byStock[name] = (byStock[name] || 0) + (record.current_value_neat || 0);
+      byStock[name] = (byStock[name] || 0) + (record.current_value_gross || 0);
     });
     const filteredTotal = Object.values(byStock).reduce((a, b) => a + b, 0);
     return Object.entries(byStock)
