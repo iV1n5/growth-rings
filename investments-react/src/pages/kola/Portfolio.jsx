@@ -283,14 +283,6 @@ export default function Portfolio() {
     <div>
       <h1><DashboardIcon sx={{ fontSize: 28, verticalAlign: "middle", mr: 1, mb: "2px" }} /> Portfolio</h1>
       <div style={{ marginBottom: 16, display: "flex", alignItems: "center", gap: 16 }}>
-        <div>
-          <Switch
-            checked={includeVirtual}
-            onChange={(checked) => setIncludeVirtual(checked)}
-            size="small"
-          />{" "}
-          <span style={{ fontSize: 13, color: "#888" }}>Include Virtuals</span>
-        </div>
         <Select
           mode="multiple"
           allowClear
@@ -301,6 +293,14 @@ export default function Portfolio() {
           options={platforms.map((p) => ({ value: p.id, label: p.name }))}
           maxTagCount="responsive"
         />
+        <div>
+          <Switch
+            checked={includeVirtual}
+            onChange={(checked) => setIncludeVirtual(checked)}
+            size="small"
+          />{" "}
+          <span style={{ fontSize: 13, color: "#888" }}>Include Virtuals</span>
+        </div>
       </div>
       {distribution.length > 0 && (
         <div style={{ marginBottom: 24, width: "77em" }}>
