@@ -5,6 +5,7 @@ import { createStringSorter, createNumberSorter } from "../../utils";
 import { Tag, Typography, Tooltip, Switch, Select } from "antd";
 import { usePrivacy } from "../../hooks/privacyContext";
 import { useUserFilter } from "../../hooks/userFilterContext";
+import { usePortfolioFilter } from "../../hooks/portfolioFilterContext";
 import DashboardIcon from "@mui/icons-material/Dashboard";
 
 const { Text } = Typography;
@@ -47,11 +48,11 @@ const formatNumber = (value, decimals = 2) => {
 export default function Portfolio() {
   const [data, setData] = useState([]);
   const [platforms, setPlatforms] = useState([]);
-  const [selectedPlatformIds, setSelectedPlatformIds] = useState([]);
   const [loading, setLoading] = useState(false);
   const [includeVirtual, setIncludeVirtual] = useState(false);
   const { formatMoney } = usePrivacy();
   const { effectiveUserIds } = useUserFilter();
+  const { selectedPlatformIds, setSelectedPlatformIds } = usePortfolioFilter();
 
   useEffect(() => {
     axiosService.get("nala/api/trading-platforms/").then((res) => {

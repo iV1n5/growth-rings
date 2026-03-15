@@ -5,6 +5,7 @@ import axiosService from "../../helpers/axios";
 import { createStringSorter, createNumberSorter } from "../../utils";
 import { usePrivacy } from "../../hooks/privacyContext";
 import { useUserFilter } from "../../hooks/userFilterContext";
+import { usePortfolioFilter } from "../../hooks/portfolioFilterContext";
 import PlaylistAddIcon from "@mui/icons-material/PlaylistAdd";
 
 const API_ENDPOINTS = {
@@ -27,9 +28,9 @@ export default function SavingPlan() {
   const [stocks, setStocks] = useState([]);
   const [platforms, setPlatforms] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [selectedPlatformIds, setSelectedPlatformIds] = useState([]);
   const { formatMoney } = usePrivacy();
   const { effectiveUserIds, users: allUsers, currentUserId } = useUserFilter();
+  const { selectedPlatformIds, setSelectedPlatformIds } = usePortfolioFilter();
 
   const baseParams = useMemo(() => {
     const params = { user_ids: effectiveUserIds.join(",") };

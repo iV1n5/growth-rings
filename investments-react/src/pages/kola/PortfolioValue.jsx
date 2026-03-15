@@ -4,6 +4,7 @@ import { Spin, Segmented, Select, Switch, Divider } from "antd";
 import { LineChart, ChartsReferenceLine } from "@mui/x-charts";
 import SsidChartIcon from "@mui/icons-material/SsidChart";
 import { useUserFilter } from "../../hooks/userFilterContext";
+import { usePortfolioFilter } from "../../hooks/portfolioFilterContext";
 
 const RANGES = [
   { label: "1M", months: 1 },
@@ -31,12 +32,11 @@ export default function PortfolioValue() {
   const [worldEvents, setWorldEvents] = useState([]);
   const [loading, setLoading] = useState(false);
   const [range, setRange] = useState("1Y");
-  const [selectedStockIds, setSelectedStockIds] = useState([]);
   const [showEvents, setShowEvents] = useState(true);
   const [zeroBase, setZeroBase] = useState(false);
-  const [selectedPlatformIds, setSelectedPlatformIds] = useState([]);
   const [platforms, setPlatforms] = useState([]);
   const { userIdsParam } = useUserFilter();
+  const { selectedPlatformIds, setSelectedPlatformIds, selectedStockIds, setSelectedStockIds } = usePortfolioFilter();
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -267,7 +267,7 @@ export default function PortfolioValue() {
           <Select
             mode="multiple"
             value={selectedPlatformIds}
-            onChange={(ids) => { setSelectedPlatformIds(ids); setSelectedStockIds([]); }}
+            onChange={setSelectedPlatformIds}
             options={platformOptions}
             style={{ minWidth: 160 }}
             placeholder="All platforms"

@@ -4,6 +4,7 @@ import { Spin, Segmented, Switch, Select, Divider, notification } from "antd";
 import { LineChart, ChartsReferenceLine } from "@mui/x-charts";
 import AreaChartIcon from "@mui/icons-material/AreaChart";
 import { useUserFilter } from "../../hooks/userFilterContext";
+import { usePortfolioFilter } from "../../hooks/portfolioFilterContext";
 
 const COLORS = [
   "#2196f3", "#e91e63", "#4caf50", "#ff9800", "#9c27b0",
@@ -33,12 +34,11 @@ export default function StockHistory() {
   const [worldEvents, setWorldEvents] = useState([]);
   const [loading, setLoading] = useState(false);
   const [range, setRange] = useState("1Y");
-  const [selectedStockIds, setSelectedStockIds] = useState([]);
   const [highlightedId, setHighlightedId] = useState(null);
   const [showEvents, setShowEvents] = useState(true);
-  const [selectedPlatformIds, setSelectedPlatformIds] = useState([]);
   const [platforms, setPlatforms] = useState([]);
   const { userIdsParam } = useUserFilter();
+  const { selectedPlatformIds, setSelectedPlatformIds, selectedStockIds, setSelectedStockIds } = usePortfolioFilter();
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -154,7 +154,7 @@ export default function StockHistory() {
           <Select
             mode="multiple"
             value={selectedPlatformIds}
-            onChange={(ids) => { setSelectedPlatformIds(ids); setSelectedStockIds([]); }}
+            onChange={setSelectedPlatformIds}
             options={platformOptions}
             style={{ minWidth: 160 }}
             placeholder="All platforms"

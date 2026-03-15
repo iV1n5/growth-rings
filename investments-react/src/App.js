@@ -3,6 +3,7 @@ import { AuthProvider } from "./hooks/authContext";
 import { LocaleProvider } from "./hooks/localeContext";
 import { PrivacyProvider } from "./hooks/privacyContext";
 import { UserFilterProvider } from "./hooks/userFilterContext";
+import { PortfolioFilterProvider } from "./hooks/portfolioFilterContext";
 
 import KolaApp from "./pages/KolaApp";
 
@@ -28,7 +29,9 @@ function App() {
         >
           <PrivacyProvider>
             <UserFilterProvider>
-              <KolaApp />
+              <PortfolioFilterProvider>
+                <KolaApp />
+              </PortfolioFilterProvider>
             </UserFilterProvider>
           </PrivacyProvider>
         </ConfigProvider>
