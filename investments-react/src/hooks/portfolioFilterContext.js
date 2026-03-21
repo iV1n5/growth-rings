@@ -10,10 +10,12 @@ export function PortfolioFilterProvider({ children }) {
   const [selectedPlatformIds, setSelectedPlatformIdsRaw] = useState([]);
   const [selectedStockIds, setSelectedStockIds] = useState([]);
 
-  // When platform selection changes, reset stock selection (stocks depend on platform filter)
+  // When platform selection changes to specific platforms, reset stock selection
   const setSelectedPlatformIds = useCallback((ids) => {
-    setSelectedPlatformIdsRaw(ids);
-    setSelectedStockIds([]);
+    setSelectedPlatformIdsRaw(ids || []);
+    if (ids && ids.length > 0) {
+      setSelectedStockIds([]);
+    }
   }, []);
 
   return (
