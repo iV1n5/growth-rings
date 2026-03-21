@@ -330,9 +330,10 @@ export default function PortfolioGross() {
             }]}
             grid={{ horizontal: true }}
             hideLegend={!isCompareMode}
+            tooltip={{ trigger: "axis" }}
             slotProps={isCompareMode
-              ? { tooltip: { trigger: "axis" }, legend: { position: { vertical: "bottom", horizontal: "middle" }, padding: 0 } }
-              : { tooltip: { trigger: "none" } }
+              ? { legend: { position: { vertical: "bottom", horizontal: "middle" }, padding: 0 } }
+              : {}
             }
             sx={isCompareMode ? {
               "& .MuiLineElement-root": { strokeWidth: 2 },
