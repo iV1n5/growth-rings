@@ -396,7 +396,6 @@ const FormInput = forwardRef(
           <Switch
             {...commonProps}
             size="small"
-            checked={props.value}
             onChange={(checked) => {
               if (props.onChange) {
                 props.onChange(checked);
