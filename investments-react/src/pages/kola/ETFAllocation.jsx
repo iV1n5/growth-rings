@@ -267,18 +267,22 @@ export default function ETFAllocation() {
     const planTotal = Object.values(planStockValues).reduce((s, v) => s + v, 0);
     if (!planTotal) return null;
 
-    // Compute country allocations from saving plan weights only
+    // Compute country allocations — normalize by covered weight to handle assets with no allocation data
     const newCountryPcts = {};
+    let countryCoveredWeight = 0;
     for (const [stockName, value] of Object.entries(planStockValues)) {
       const weight = value / planTotal;
       const cPcts = stockCountryPcts[stockName];
       if (!cPcts) continue;
+      countryCoveredWeight += weight;
       for (const [country, pct] of Object.entries(cPcts)) {
         newCountryPcts[country] = (newCountryPcts[country] || 0) + pct * weight;
       }
     }
+    // Normalize so percentages sum to 100% across covered assets
+    const countryNorm = countryCoveredWeight > 0 ? countryCoveredWeight : 1;
     const scaledCountries = Object.entries(newCountryPcts)
-      .map(([country, percentage]) => ({ country, percentage, code: countryCodeMap[country] }))
+      .map(([country, percentage]) => ({ country, percentage: percentage / countryNorm, code: countryCodeMap[country] }))
       .sort((a, b) => b.percentage - a.percentage);
 
     // Continent allocations
@@ -288,21 +292,24 @@ export default function ETFAllocation() {
       if (cont) newContinentPcts[cont] = (newContinentPcts[cont] || 0) + pct;
     }
     const scaledContinents = Object.entries(newContinentPcts)
-      .map(([continent, percentage]) => ({ continent, percentage }))
+      .map(([continent, percentage]) => ({ continent, percentage: percentage / countryNorm }))
       .sort((a, b) => b.percentage - a.percentage);
 
-    // Sector allocations
+    // Sector allocations — same normalization
     const newSectorPcts = {};
+    let sectorCoveredWeight = 0;
     for (const [stockName, value] of Object.entries(planStockValues)) {
       const weight = value / planTotal;
       const sPcts = stockSectorPcts[stockName];
       if (!sPcts) continue;
+      sectorCoveredWeight += weight;
       for (const [sector, pct] of Object.entries(sPcts)) {
         newSectorPcts[sector] = (newSectorPcts[sector] || 0) + pct * weight;
       }
     }
+    const sectorNorm = sectorCoveredWeight > 0 ? sectorCoveredWeight : 1;
     const scaledSectors = Object.entries(newSectorPcts)
-      .map(([sector, percentage]) => ({ sector, percentage }))
+      .map(([sector, percentage]) => ({ sector, percentage: percentage / sectorNorm }))
       .sort((a, b) => b.percentage - a.percentage);
 
     return { countries: scaledCountries, continents: scaledContinents, sectors: scaledSectors };
@@ -320,6 +327,8 @@ export default function ETFAllocation() {
     key: "sim_percentage",
     width: "6em",
     align: "right",
+    sorter: (a, b) => (a.sim_percentage || 0) - (b.sim_percentage || 0),
+    showSorterTooltip: false,
     render: (value, record) => {
       if (value == null) return "";
       const text = formatNumber(value, 2) + " %";
@@ -400,6 +409,8 @@ export default function ETFAllocation() {
       key: "percentage",
       width: "6em",
       align: "right",
+      sorter: (a, b) => (a.percentage || 0) - (b.percentage || 0),
+      showSorterTooltip: false,
       render: (value, record) => {
         if (!value) return "";
         const text = formatNumber(value, 2) + " %";
@@ -424,6 +435,8 @@ export default function ETFAllocation() {
       key: "percentage",
       width: "6em",
       align: "right",
+      sorter: (a, b) => (a.percentage || 0) - (b.percentage || 0),
+      showSorterTooltip: false,
       render: (value, record) => {
         if (!value) return "";
         const text = formatNumber(value, 2) + " %";
@@ -448,6 +461,8 @@ export default function ETFAllocation() {
       key: "percentage",
       width: "6em",
       align: "right",
+      sorter: (a, b) => (a.percentage || 0) - (b.percentage || 0),
+      showSorterTooltip: false,
       render: (value, record) => {
         if (!value) return "";
         const text = formatNumber(value, 2) + " %";
