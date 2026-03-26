@@ -1,12 +1,13 @@
 import React, { useState, useMemo, useCallback, useEffect } from "react";
 import { EditableTable } from "../../components/tables";
-import { Select } from "antd";
+import { Select, Modal, InputNumber, Table, Button, message } from "antd";
 import axiosService from "../../helpers/axios";
 import { createStringSorter, createNumberSorter } from "../../utils";
 import { usePrivacy } from "../../hooks/privacyContext";
 import { useUserFilter } from "../../hooks/userFilterContext";
 import { usePortfolioFilter } from "../../hooks/portfolioFilterContext";
 import PlaylistAddIcon from "@mui/icons-material/PlaylistAdd";
+import ScaleIcon from "@mui/icons-material/TuneOutlined";
 
 const API_ENDPOINTS = {
   list: "nala/api/stock-templates/",
@@ -76,6 +77,125 @@ export default function SavingPlan() {
     }
     return totals;
   }, [data]);
+
+  // --- Scale modal state ---
+  const [scaleOpen, setScaleOpen] = useState(false);
+  const [scaleTarget, setScaleTarget] = useState(null);
+  const [scaleRows, setScaleRows] = useState([]);
+  const [scaleSaving, setScaleSaving] = useState(false);
+
+  const openScaleModal = useCallback(() => {
+    if (!data.length || !totalValue) return;
+    setScaleTarget(Math.round(totalValue));
+    setScaleRows(
+      data.map((row) => ({
+        id: row.id,
+        stock_name: row.stock_name || row.stock_ticker || "",
+        user_name: row.user_name || "",
+        trading_platform_name: row.trading_platform_name || "",
+        originalValue: Number(row.value || 0),
+        percentage: totalValue ? (Number(row.value || 0) / totalValue) * 100 : 0,
+      })),
+    );
+    setScaleOpen(true);
+  }, [data, totalValue]);
+
+  const scaleTotal = useMemo(
+    () => scaleRows.reduce((sum, r) => sum + r.percentage, 0),
+    [scaleRows],
+  );
+
+  const computedScaleRows = useMemo(() => {
+    if (!scaleTarget || !scaleTotal) return scaleRows;
+    return scaleRows.map((r) => ({
+      ...r,
+      newValue: (r.percentage / scaleTotal) * scaleTarget,
+    }));
+  }, [scaleRows, scaleTarget, scaleTotal]);
+
+  const handleScalePercentageChange = useCallback((id, newPct) => {
+    setScaleRows((prev) =>
+      prev.map((r) => (r.id === id ? { ...r, percentage: newPct ?? 0 } : r)),
+    );
+  }, []);
+
+  const handleScaleSave = useCallback(async () => {
+    setScaleSaving(true);
+    try {
+      const updates = computedScaleRows.map((r) =>
+        axiosService.patch(`${API_ENDPOINTS.update}${r.id}/`, {
+          value: r.newValue.toFixed(2),
+        }),
+      );
+      await Promise.all(updates);
+      await fetchData();
+      setScaleOpen(false);
+      message.success("Saving plan scaled successfully");
+    } catch (error) {
+      console.error("Scale save failed:", error);
+      message.error("Failed to save scaled values");
+    } finally {
+      setScaleSaving(false);
+    }
+  }, [computedScaleRows, fetchData]);
+
+  const scaleColumns = [
+    {
+      title: "Stock",
+      dataIndex: "stock_name",
+      key: "stock_name",
+    },
+    {
+      title: "User",
+      dataIndex: "user_name",
+      key: "user_name",
+      width: 100,
+    },
+    {
+      title: "Platform",
+      dataIndex: "trading_platform_name",
+      key: "trading_platform_name",
+      width: 120,
+    },
+    {
+      title: "Current (€)",
+      dataIndex: "originalValue",
+      key: "originalValue",
+      align: "right",
+      width: 110,
+      render: (v) => "€ " + formatNumber(v, 2),
+    },
+    {
+      title: "%",
+      dataIndex: "percentage",
+      key: "percentage",
+      align: "right",
+      width: 100,
+      render: (val, record) => (
+        <InputNumber
+          size="small"
+          min={0}
+          max={100}
+          step={0.1}
+          precision={2}
+          value={val}
+          onChange={(v) => handleScalePercentageChange(record.id, v)}
+          suffix="%"
+          style={{ width: 80 }}
+          className="input-align-right"
+          controls={false}
+        />
+      ),
+    },
+    {
+      title: "New Value (€)",
+      dataIndex: "newValue",
+      key: "newValue",
+      align: "right",
+      width: 120,
+      render: (v) => (v != null ? "€ " + formatNumber(v, 2) : ""),
+    },
+  ];
 
   const summaryData = useMemo(() => ({
     value: formatMoney(totalValue, 2),
@@ -215,7 +335,79 @@ export default function SavingPlan() {
           optionFilterProp="label"
           allowClear
         />
+        <Button
+          icon={<ScaleIcon sx={{ fontSize: 18 }} />}
+          onClick={openScaleModal}
+          disabled={!data.length || !totalValue}
+        >
+          Scale
+        </Button>
       </div>
+
+      <Modal
+        title="Scale Saving Plan"
+        open={scaleOpen}
+        onCancel={() => setScaleOpen(false)}
+        width={800}
+        footer={[
+          <Button key="cancel" onClick={() => setScaleOpen(false)}>
+            Cancel
+          </Button>,
+          <Button
+            key="save"
+            type="primary"
+            loading={scaleSaving}
+            onClick={handleScaleSave}
+            disabled={!scaleTarget || scaleTotal === 0}
+          >
+            Save
+          </Button>,
+        ]}
+      >
+        <div style={{ marginBottom: 16 }}>
+          <span style={{ marginRight: 8 }}>Target total (€):</span>
+          <InputNumber
+            value={scaleTarget}
+            onChange={setScaleTarget}
+            min={0}
+            step={100}
+            style={{ width: 160 }}
+            formatter={(v) => v?.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".")}
+            parser={(v) => v?.replace(/\./g, "")}
+          />
+        </div>
+        <Table
+          dataSource={computedScaleRows}
+          columns={scaleColumns}
+          rowKey="id"
+          pagination={false}
+          size="small"
+          summary={() => (
+            <Table.Summary.Row
+              style={{ backgroundColor: "#fafafa", fontWeight: "bold" }}
+            >
+              <Table.Summary.Cell index={0}>Total</Table.Summary.Cell>
+              <Table.Summary.Cell index={1} />
+              <Table.Summary.Cell index={2} />
+              <Table.Summary.Cell index={3} align="right">
+                {formatNumber(
+                  computedScaleRows.reduce((s, r) => s + r.originalValue, 0),
+                  2,
+                )}
+              </Table.Summary.Cell>
+              <Table.Summary.Cell index={4} align="right">
+                {formatNumber(scaleTotal, 2)} %
+              </Table.Summary.Cell>
+              <Table.Summary.Cell index={5} align="right">
+                {formatNumber(
+                  computedScaleRows.reduce((s, r) => s + (r.newValue || 0), 0),
+                  2,
+                )}
+              </Table.Summary.Cell>
+            </Table.Summary.Row>
+          )}
+        />
+      </Modal>
       <div style={{ display: "inline-block" }}>
         <EditableTable
           columns={columns}

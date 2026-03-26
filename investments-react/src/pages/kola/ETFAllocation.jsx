@@ -1,12 +1,12 @@
-import React, { useState, useCallback, useEffect } from "react";
+import React, { useState, useCallback, useEffect, useMemo } from "react";
 import axiosService from "../../helpers/axios";
-import { Table, Tabs, Spin, Button, Select, Switch, Tooltip, message } from "antd";
+import { Table, Tabs, Spin, Button, Select, Switch, Tooltip, InputNumber, message } from "antd";
 import SyncIcon from "@mui/icons-material/Sync";
 import ArrowDropUpIcon from "@mui/icons-material/ArrowDropUp";
 import ArrowDropDownIcon from "@mui/icons-material/ArrowDropDown";
 import PieChartIcon from "@mui/icons-material/PieChart";
+import ScaleIcon from "@mui/icons-material/TuneOutlined";
 import { useUserFilter } from "../../hooks/userFilterContext";
-import { PieChart } from "@mui/x-charts";
 import dayjs from "dayjs";
 import relativeTime from "dayjs/plugin/relativeTime";
 
@@ -162,6 +162,158 @@ export default function ETFAllocation() {
     fetchData();
   }, [fetchData]);
 
+  // --- Scale panel state & logic ---
+  const [scaleOpen, setScaleOpen] = useState(false);
+  const [scaleTarget, setScaleTarget] = useState(null);
+  const [scaleRows, setScaleRows] = useState([]);
+  const [scaleSaving, setScaleSaving] = useState(false);
+
+  const openScale = useCallback(async () => {
+    try {
+      const res = await axiosService.get("nala/api/stock-templates/", {
+        params: { user_ids: userIdsParam.replace("user_ids=", "") },
+      });
+      const templates = res.data;
+      const total = templates.reduce((s, t) => s + Number(t.value || 0), 0);
+      setScaleRows(
+        templates.map((t) => ({
+          id: t.id,
+          stock: t.stock,
+          stock_name: t.stock_name || t.stock_ticker || "",
+          originalValue: Number(t.value || 0),
+          percentage: total ? (Number(t.value || 0) / total) * 100 : 0,
+        })),
+      );
+      setScaleTarget(Math.round(total));
+      setScaleOpen(true);
+    } catch (error) {
+      console.error("Failed to fetch templates:", error);
+      message.error("Failed to load saving plan");
+    }
+  }, [userIdsParam]);
+
+  const scaleTotal = useMemo(
+    () => scaleRows.reduce((s, r) => s + r.percentage, 0),
+    [scaleRows],
+  );
+
+  const computedScaleRows = useMemo(() => {
+    if (!scaleTarget || !scaleTotal) return scaleRows;
+    return scaleRows.map((r) => ({
+      ...r,
+      newValue: (r.percentage / scaleTotal) * scaleTarget,
+    }));
+  }, [scaleRows, scaleTarget, scaleTotal]);
+
+  const handleScalePercentageChange = useCallback((id, newPct) => {
+    setScaleRows((prev) =>
+      prev.map((r) => (r.id === id ? { ...r, percentage: newPct ?? 0 } : r)),
+    );
+  }, []);
+
+  const handleScaleSave = useCallback(async () => {
+    setScaleSaving(true);
+    try {
+      const updates = computedScaleRows.map((r) =>
+        axiosService.patch(`nala/api/stock-templates/${r.id}/`, {
+          value: r.newValue.toFixed(2),
+        }),
+      );
+      await Promise.all(updates);
+      message.success("Saving plan scaled successfully");
+    } catch (error) {
+      console.error("Scale save failed:", error);
+      message.error("Failed to save scaled values");
+    } finally {
+      setScaleSaving(false);
+    }
+  }, [computedScaleRows]);
+
+  // Compute ETF allocation from saving plan only (not existing portfolio)
+  const scaledAllocation = useMemo(() => {
+    if (!scaleOpen || !computedScaleRows.length || !countries.length) return null;
+
+    // Build ETF allocation maps from current data
+    const stockCountryPcts = {};
+    const countryCodeMap = {};
+    countries.forEach((c) => {
+      countryCodeMap[c.country] = c.code;
+      (c.stocks || []).forEach((s) => {
+        if (!stockCountryPcts[s.name]) stockCountryPcts[s.name] = {};
+        stockCountryPcts[s.name][c.country] = s.percentage;
+      });
+    });
+
+    const countryToContinent = {};
+    continents.forEach((cont) => {
+      (cont.countries || []).forEach((cc) => {
+        countryToContinent[cc.name] = cont.continent;
+      });
+    });
+
+    const stockSectorPcts = {};
+    sectors.forEach((s) => {
+      (s.stocks || []).forEach((st) => {
+        if (!stockSectorPcts[st.name]) stockSectorPcts[st.name] = {};
+        stockSectorPcts[st.name][s.sector] = st.percentage;
+      });
+    });
+
+    // Build stock values from saving plan only
+    const planStockValues = {};
+    computedScaleRows.forEach((r) => {
+      planStockValues[r.stock_name] = (planStockValues[r.stock_name] || 0) + (r.newValue || 0);
+    });
+    const planTotal = Object.values(planStockValues).reduce((s, v) => s + v, 0);
+    if (!planTotal) return null;
+
+    // Compute country allocations from saving plan weights only
+    const newCountryPcts = {};
+    for (const [stockName, value] of Object.entries(planStockValues)) {
+      const weight = value / planTotal;
+      const cPcts = stockCountryPcts[stockName];
+      if (!cPcts) continue;
+      for (const [country, pct] of Object.entries(cPcts)) {
+        newCountryPcts[country] = (newCountryPcts[country] || 0) + pct * weight;
+      }
+    }
+    const scaledCountries = Object.entries(newCountryPcts)
+      .map(([country, percentage]) => ({ country, percentage, code: countryCodeMap[country] }))
+      .sort((a, b) => b.percentage - a.percentage);
+
+    // Continent allocations
+    const newContinentPcts = {};
+    for (const [country, pct] of Object.entries(newCountryPcts)) {
+      const cont = countryToContinent[country];
+      if (cont) newContinentPcts[cont] = (newContinentPcts[cont] || 0) + pct;
+    }
+    const scaledContinents = Object.entries(newContinentPcts)
+      .map(([continent, percentage]) => ({ continent, percentage }))
+      .sort((a, b) => b.percentage - a.percentage);
+
+    // Sector allocations
+    const newSectorPcts = {};
+    for (const [stockName, value] of Object.entries(planStockValues)) {
+      const weight = value / planTotal;
+      const sPcts = stockSectorPcts[stockName];
+      if (!sPcts) continue;
+      for (const [sector, pct] of Object.entries(sPcts)) {
+        newSectorPcts[sector] = (newSectorPcts[sector] || 0) + pct * weight;
+      }
+    }
+    const scaledSectors = Object.entries(newSectorPcts)
+      .map(([sector, percentage]) => ({ sector, percentage }))
+      .sort((a, b) => b.percentage - a.percentage);
+
+    return { countries: scaledCountries, continents: scaledContinents, sectors: scaledSectors };
+  }, [scaleOpen, computedScaleRows, countries, continents, sectors]);
+
+  // Use scaled data for sim columns when scale panel is open
+  const effectiveShowSim = scaleOpen ? !!scaledAllocation : showSim;
+  const effectiveSimCountries = scaleOpen ? scaledAllocation?.countries : simCountries;
+  const effectiveSimContinents = scaleOpen ? scaledAllocation?.continents : simContinents;
+  const effectiveSimSectors = scaleOpen ? scaledAllocation?.sectors : simSectors;
+
   const simCol = {
     title: "Sim %",
     dataIndex: "sim_percentage",
@@ -224,9 +376,9 @@ export default function ETFAllocation() {
     };
   };
 
-  const countryData = showSim ? mergeWithSim(countries, simCountries, "country") : countries;
-  const continentData = showSim ? mergeWithSim(continents, simContinents, "continent", "countries") : continents;
-  const sectorData = showSim ? mergeWithSim(sectors, simSectors, "sector") : sectors;
+  const countryData = effectiveShowSim ? mergeWithSim(countries, effectiveSimCountries, "country") : countries;
+  const continentData = effectiveShowSim ? mergeWithSim(continents, effectiveSimContinents, "continent", "countries") : continents;
+  const sectorData = effectiveShowSim ? mergeWithSim(sectors, effectiveSimSectors, "sector") : sectors;
 
   const countryColumns = [
     {
@@ -243,10 +395,10 @@ export default function ETFAllocation() {
       ),
     },
     {
-      title: showSim ? "Real %" : "%",
+      title: "%",
       dataIndex: "percentage",
       key: "percentage",
-      width: "5em",
+      width: "6em",
       align: "right",
       render: (value, record) => {
         if (!value) return "";
@@ -255,7 +407,7 @@ export default function ETFAllocation() {
         return withTooltip(text, stockTooltip(record.stocks));
       },
     },
-    ...(showSim ? [simCol, makeDiffCol(countryData)] : []),
+    ...(effectiveShowSim ? [simCol, makeDiffCol(countryData)] : []),
   ];
 
   const continentColumns = [
@@ -263,11 +415,11 @@ export default function ETFAllocation() {
       title: "Continent",
       dataIndex: "continent",
       key: "continent",
-      width: "10em",
+      width: "8em",
       align: "left",
     },
     {
-      title: showSim ? "Real %" : "%",
+      title: "%",
       dataIndex: "percentage",
       key: "percentage",
       width: "6em",
@@ -279,7 +431,7 @@ export default function ETFAllocation() {
         return withTooltip(text, countryTooltip(record.countries));
       },
     },
-    ...(showSim ? [simCol, makeDiffCol(continentData)] : []),
+    ...(effectiveShowSim ? [simCol, makeDiffCol(continentData)] : []),
   ];
 
   const sectorColumns = [
@@ -291,7 +443,7 @@ export default function ETFAllocation() {
       align: "left",
     },
     {
-      title: showSim ? "Real %" : "%",
+      title: "%",
       dataIndex: "percentage",
       key: "percentage",
       width: "6em",
@@ -303,7 +455,7 @@ export default function ETFAllocation() {
         return withTooltip(text, stockTooltip(record.stocks));
       },
     },
-    ...(showSim ? [simCol, makeDiffCol(sectorData)] : []),
+    ...(effectiveShowSim ? [simCol, makeDiffCol(sectorData)] : []),
   ];
 
   return (
@@ -334,8 +486,15 @@ export default function ETFAllocation() {
         >
           Sync
         </Button>
+        <Button
+          icon={<ScaleIcon sx={{ fontSize: 18 }} />}
+          onClick={scaleOpen ? () => setScaleOpen(false) : openScale}
+          type={scaleOpen ? "primary" : "default"}
+        >
+          Scale
+        </Button>
       </div>
-      {hasVirtual && (
+      {hasVirtual && !scaleOpen && (
         <div style={{ marginBottom: 16, display: "flex", alignItems: "center", gap: 8 }}>
           <Switch
             checked={showSim}
@@ -350,87 +509,174 @@ export default function ETFAllocation() {
           Last sync {dayjs(lastSync).fromNow()}
         </p>
       )}
-      <Spin spinning={loading}>
-        <Tabs
-          defaultActiveKey="geography"
-          items={[
-            {
-              key: "geography",
-              label: "Geography",
-              children: (
-                <div style={{ display: "flex", gap: 48, flexWrap: "wrap" }}>
-                  <div>
-                    <h3>Countries</h3>
-                    <Table
-                      dataSource={countryData}
-                      columns={countryColumns}
-                      rowKey="country"
-                      size="small"
-                      pagination={false}
-                    />
-                  </div>
-                  <div>
-                    <h3>Continents</h3>
-                    <Table
-                      dataSource={continentData}
-                      columns={continentColumns}
-                      rowKey="continent"
-                      size="small"
-                      pagination={false}
-                    />
-                  </div>
-                  {continentData.length > 0 && (
-                    <div>
-                      <PieChart
-                        series={[
-                          {
-                            data: continentData.map((c, i) => ({
-                              id: i,
-                              value: c.percentage || 0,
-                              label: c.continent,
-                            })),
-                            innerRadius: 40,
-                            outerRadius: 100,
-                            paddingAngle: 1,
-                            cornerRadius: 3,
-                            highlightScope: { fade: "global", highlight: "item" },
-                            valueFormatter: (v) => `${formatNumber(v.value, 2)} %`,
-                            arcLabel: (item) => item.label === "North America" ? "NA" : item.label,
-                            arcLabelMinAngle: 30,
-                            arcLabelRadius: "70%",
-                          },
-                        ]}
-                        width={340}
-                        height={280}
-                        margin={{ top: 40, bottom: 40, left: 40, right: 40 }}
-                        hideLegend
-                        sx={{
-                          "& .MuiChartsArcLabel-root": { fontSize: 11, fill: "#fff", fontWeight: 500 },
-                        }}
+      <div style={{ display: "flex", gap: 24 }}>
+        <div style={{ flex: 1 }}>
+          <Spin spinning={loading}>
+            <Tabs
+              defaultActiveKey="geography"
+              items={[
+                {
+                  key: "geography",
+                  label: "Geography",
+                  children: (
+                    <div style={{ display: "flex", gap: 48, flexWrap: "wrap" }}>
+                      <div>
+                        <h3>Countries</h3>
+                        <Table
+                          dataSource={countryData}
+                          columns={countryColumns}
+                          rowKey="country"
+                          size="small"
+                          pagination={false}
+                        />
+                      </div>
+                      <div>
+                        <h3>Continents</h3>
+                        <Table
+                          dataSource={continentData}
+                          columns={continentColumns}
+                          rowKey="continent"
+                          size="small"
+                          pagination={false}
+                        />
+                      </div>
+                    </div>
+                  ),
+                },
+                {
+                  key: "sectors",
+                  label: "Sectors",
+                  children: (
+                    <div style={{ display: "inline-block" }}>
+                      <Table
+                        dataSource={sectorData}
+                        columns={sectorColumns}
+                        rowKey="sector"
+                        size="small"
+                        pagination={false}
                       />
                     </div>
-                  )}
-                </div>
-              ),
-            },
-            {
-              key: "sectors",
-              label: "Sectors",
-              children: (
-                <div style={{ display: "inline-block" }}>
-                  <Table
-                    dataSource={sectorData}
-                    columns={sectorColumns}
-                    rowKey="sector"
-                    size="small"
-                    pagination={false}
-                  />
-                </div>
-              ),
-            },
-          ]}
-        />
-      </Spin>
+                  ),
+                },
+              ]}
+            />
+          </Spin>
+        </div>
+        {scaleOpen && (
+          <div
+            style={{
+              width: 380,
+              flexShrink: 0,
+              borderLeft: "1px solid #f0f0f0",
+              paddingLeft: 24,
+            }}
+          >
+            <h3>Scale Saving Plan</h3>
+            <div style={{ marginBottom: 16 }}>
+              <span style={{ marginRight: 8 }}>Target total (€):</span>
+              <InputNumber
+                value={scaleTarget}
+                onChange={setScaleTarget}
+                min={0}
+                step={100}
+                style={{ width: 140 }}
+                formatter={(v) =>
+                  v?.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".")
+                }
+                parser={(v) => v?.replace(/\./g, "")}
+              />
+            </div>
+            <Table
+              dataSource={computedScaleRows}
+              columns={[
+                {
+                  title: "Assets",
+                  dataIndex: "stock_name",
+                  key: "stock_name",
+                  ellipsis: true,
+                },
+                {
+                  title: "%",
+                  dataIndex: "percentage",
+                  key: "percentage",
+                  align: "right",
+                  width: 90,
+                  render: (val, record) => (
+                    <InputNumber
+                      size="small"
+                      min={0}
+                      max={100}
+                      step={1}
+                      precision={2}
+                      value={val}
+                      onChange={(v) =>
+                        handleScalePercentageChange(record.id, v)
+                      }
+                      suffix="%"
+                      style={{ width: 80 }}
+                      className="input-align-right"
+                      controls={false}
+                    />
+                  ),
+                },
+                {
+                  title: "Value (€)",
+                  dataIndex: "newValue",
+                  key: "newValue",
+                  align: "right",
+                  width: 100,
+                  render: (v) =>
+                    v != null ? "€ " + formatNumber(v, 2) : "",
+                },
+              ]}
+              rowKey="id"
+              pagination={false}
+              size="small"
+              summary={() => (
+                <Table.Summary.Row
+                  style={{
+                    backgroundColor: "#fafafa",
+                    fontWeight: "bold",
+                  }}
+                >
+                  <Table.Summary.Cell index={0}>Total</Table.Summary.Cell>
+                  <Table.Summary.Cell index={1} align="right">
+                    {formatNumber(scaleTotal, 2)} %
+                  </Table.Summary.Cell>
+                  <Table.Summary.Cell index={2} align="right">
+                    {"€ " +
+                      formatNumber(
+                        computedScaleRows.reduce(
+                          (s, r) => s + (r.newValue || 0),
+                          0,
+                        ),
+                        2,
+                      )}
+                  </Table.Summary.Cell>
+                </Table.Summary.Row>
+              )}
+            />
+            <div
+              style={{
+                marginTop: 16,
+                display: "flex",
+                gap: 8,
+                justifyContent: "flex-end",
+              }}
+            >
+              <Button onClick={() => setScaleOpen(false)}>Cancel</Button>
+              <Button
+                type="primary"
+                loading={scaleSaving}
+                onClick={handleScaleSave}
+                disabled={!scaleTarget || scaleTotal === 0}
+              >
+                Save
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

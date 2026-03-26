@@ -43,3 +43,7 @@
 .ant-menu-item {
   min-width: 80px; /* Adjust based on your menu items */
 }
+
+.input-align-right .ant-input-number-input {
+  text-align: right;
+}
