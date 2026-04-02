@@ -22,18 +22,30 @@ const API_ENDPOINTS = {
 
 const BULK_INVEST_API = "nala/api/bulk-invest/";
 
+// Round to at most `decimals` decimal places and at most `maxDigits` total digits
+function roundDecimal(value, decimals, maxDigits) {
+  let rounded = Number(value.toFixed(decimals));
+  const intDigits = Math.floor(Math.abs(rounded) || 0).toString().length;
+  const allowedDecimals = Math.max(0, maxDigits - intDigits);
+  if (allowedDecimals < decimals) {
+    rounded = Number(rounded.toFixed(allowedDecimals));
+  }
+  return rounded;
+}
+
 // Pure helper: compute a derived field from the other two
+// Backend constraints: quantity(15,6) unit_value(15,3) value(UI-only, 2dp)
 function computeTripleField(target, vals) {
   const q = Number(vals.quantity);
   const uv = Number(vals.unit_value);
   const v = Number(vals.value);
   switch (target) {
     case "quantity":
-      return uv ? { quantity: Number((v / uv).toFixed(6)) } : {};
+      return uv ? { quantity: roundDecimal(v / uv, 6, 15) } : {};
     case "unit_value":
-      return q ? { unit_value: Number((v / q).toFixed(6)) } : {};
+      return q ? { unit_value: roundDecimal(v / q, 3, 15) } : {};
     case "value":
-      return q && uv ? { value: Number((q * uv).toFixed(2)) } : {};
+      return q && uv ? { value: roundDecimal(q * uv, 2, 15) } : {};
     default:
       return {};
   }
@@ -433,8 +445,9 @@ export default function Movements() {
 
     // If value and unit_value are present, derive quantity from them
     if (savedRecord.value && savedRecord.unit_value) {
-      savedRecord.quantity =
-        Number(savedRecord.value) / Number(savedRecord.unit_value);
+      savedRecord.quantity = roundDecimal(
+        Number(savedRecord.value) / Number(savedRecord.unit_value), 6, 15
+      );
     }
 
     if (savedRecord.fee === undefined || savedRecord.fee === null) {
