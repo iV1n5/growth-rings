@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback, useEffect } from "react";
+import React, { useState, useMemo, useCallback, useEffect, useRef } from "react";
 import { EditableTable } from "../../components/tables";
 import axiosService from "../../helpers/axios";
 import {
@@ -22,6 +22,23 @@ const API_ENDPOINTS = {
 
 const BULK_INVEST_API = "nala/api/bulk-invest/";
 
+// Pure helper: compute a derived field from the other two
+function computeTripleField(target, vals) {
+  const q = Number(vals.quantity);
+  const uv = Number(vals.unit_value);
+  const v = Number(vals.value);
+  switch (target) {
+    case "quantity":
+      return uv ? { quantity: Number((v / uv).toFixed(6)) } : {};
+    case "unit_value":
+      return q ? { unit_value: Number((v / q).toFixed(6)) } : {};
+    case "value":
+      return q && uv ? { value: Number((q * uv).toFixed(2)) } : {};
+    default:
+      return {};
+  }
+}
+
 export default function Movements() {
   const [data, setData] = useState([]);
   const [stocks, setStocks] = useState([]);
@@ -39,6 +56,53 @@ export default function Movements() {
   const [investPlatformId, setInvestPlatformId] = useState(null);
   const { formatMoney } = usePrivacy();
   const { effectiveUserIds, currentUserId, users: allUsers } = useUserFilter();
+
+  // Tracks which of quantity/unit_value/value the user last manually edited (max 2).
+  // When all three fields have values, the field NOT in this list is the one we overwrite.
+  const editOrder = useRef([]);
+
+  const computeDerived = useCallback((changedField, newValue, form) => {
+    const tripleFields = ["quantity", "unit_value", "value"];
+
+    // If user cleared the field, remove from edit order
+    if (newValue === null || newValue === undefined || newValue === "" || Number(newValue) === 0) {
+      editOrder.current = editOrder.current.filter((f) => f !== changedField);
+      return {};
+    }
+
+    // Update edit order: move changedField to most-recent position
+    editOrder.current = editOrder.current.filter((f) => f !== changedField);
+    editOrder.current.push(changedField);
+    if (editOrder.current.length > 2) editOrder.current.shift();
+
+    // Gather current values, using the new value for the changed field
+    const vals = {};
+    for (const f of tripleFields) {
+      vals[f] = f === changedField ? newValue : form.getFieldValue(f);
+    }
+
+    // Which of the OTHER two fields have values?
+    const others = tripleFields.filter((f) => f !== changedField);
+    const filledOthers = others.filter((f) => vals[f] && Number(vals[f]) !== 0);
+
+    if (filledOthers.length === 0) return {};
+
+    if (filledOthers.length === 1) {
+      // Only one other field filled — compute the missing one (no ambiguity)
+      const missing = others.find((f) => !filledOthers.includes(f));
+      return computeTripleField(missing, vals);
+    }
+
+    // Both other fields are filled — decide which to overwrite using editOrder
+    const candidates = tripleFields.filter((f) => !editOrder.current.includes(f));
+    if (candidates.length === 1) {
+      return computeTripleField(candidates[0], vals);
+    }
+
+    // Fallback (editOrder has only 1 entry): prefer overwriting quantity > value > unit_value
+    const target = ["quantity", "value", "unit_value"].find((f) => candidates.includes(f));
+    return computeTripleField(target, vals);
+  }, []);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -279,13 +343,7 @@ export default function Movements() {
       sorter: createNumberSorter("quantity"),
       showSorterTooltip: false,
       render: (value) => (value ? Number(value).toFixed(6) : ""),
-      onFieldChange: (val, _record, form) => {
-        const uv = form.getFieldValue("unit_value");
-        const v = form.getFieldValue("value");
-        if (val && uv) return { value: Number((val * uv).toFixed(2)) };
-        if (val && v) return { unit_value: Number((v / val).toFixed(6)) };
-        return {};
-      },
+      onFieldChange: (val, _record, form) => computeDerived("quantity", val, form),
     },
     {
       title: "Unit Value",
@@ -299,13 +357,7 @@ export default function Movements() {
       sorter: createNumberSorter("unit_value"),
       showSorterTooltip: false,
       render: (value) => (value ? formatMoney(value, 3) : ""),
-      onFieldChange: (val, _record, form) => {
-        const qty = form.getFieldValue("quantity");
-        const v = form.getFieldValue("value");
-        if (val && v) return { quantity: Number((v / val).toFixed(6)) };
-        if (val && qty) return { value: Number((qty * val).toFixed(2)) };
-        return {};
-      },
+      onFieldChange: (val, _record, form) => computeDerived("unit_value", val, form),
     },
     {
       title: "Value",
@@ -329,13 +381,7 @@ export default function Movements() {
             : value;
         return calculatedValue ? formatMoney(calculatedValue, 2) : "";
       },
-      onFieldChange: (val, _record, form) => {
-        const qty = form.getFieldValue("quantity");
-        const uv = form.getFieldValue("unit_value");
-        if (val && uv) return { quantity: Number((val / uv).toFixed(6)) };
-        if (val && qty) return { unit_value: Number((val / qty).toFixed(6)) };
-        return {};
-      },
+      onFieldChange: (val, _record, form) => computeDerived("value", val, form),
     },
     {
       title: "Fee",
@@ -385,12 +431,7 @@ export default function Movements() {
       });
     }
 
-    // Check if both value and quantity are provided
-    if (savedRecord.value && savedRecord.quantity) {
-      throw new Error("Cannot provide both total value and quantity");
-    }
-
-    // If value exists and unit_value exists, calculate quantity
+    // If value and unit_value are present, derive quantity from them
     if (savedRecord.value && savedRecord.unit_value) {
       savedRecord.quantity =
         Number(savedRecord.value) / Number(savedRecord.unit_value);
@@ -400,8 +441,11 @@ export default function Movements() {
       savedRecord.fee = 0;
     }
 
-    // Always delete value field before saving
+    // Always delete value field before saving (API expects quantity + unit_value)
     delete savedRecord.value;
+
+    // Reset edit order for next row
+    editOrder.current = [];
 
     return savedRecord;
   }, [currentUserId, allUsers]);
