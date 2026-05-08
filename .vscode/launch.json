@@ -186,6 +186,21 @@
       "windows": {
         "python": "${workspaceFolder}\\.venv\\Scripts\\python.exe"
       }
-    }
+    },
+    {
+      "name": "React: Frontend",
+      "type": "node",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/investments-react",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["start"],
+      "env": {
+        "REACT_APP_API_URL": "http://localhost:8000",
+        "PORT": "3000",
+        "BROWSER": "none"
+      },
+      "console": "integratedTerminal",
+      "skipFiles": ["<node_internals>/**"]
+    },
   ]
 }
