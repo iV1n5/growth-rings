@@ -1596,6 +1596,91 @@ class PortfolioGrossHistoryView(APIView):
         )
 
 
+class WidgetPortfolioReturnView(APIView):
+    """
+    Slim endpoint for the iOS Scriptable widget. Returns the aggregated
+    portfolio return % as a single time series, trimmed to the last N months.
+    Numbers match PortfolioReturnHistoryView (same _compute_portfolio_history).
+    Query params:
+      user_ids — CSV (e.g. "1") or omitted for all users
+      months — int, default 12; non-positive or non-numeric for full history
+      normalize — "true"/"false" (default false). When true, every day's
+        (mv − ni) is divided by the LAST day's net investment instead of
+        that day's, matching the "Normalized" toggle on PortfolioReturn.jsx.
+    """
+
+    def get(self, request):
+        user_ids = _parse_user_ids(request)
+        months_param = request.query_params.get("months", "12")
+        normalize = request.query_params.get("normalize", "false").lower() == "true"
+
+        base_movements = _filter_by_users(
+            Movement.objects.filter(virtual=False), user_ids
+        )
+        stock_ids = base_movements.values_list("stock_id", flat=True).distinct()
+        stocks = Stock.objects.filter(id__in=stock_ids, ticker__isnull=False).exclude(
+            ticker=""
+        )
+
+        all_dates, market_values, net_investments, _, _, _ = _compute_portfolio_history(
+            stocks, user_ids=user_ids
+        )
+
+        if not all_dates:
+            return Response(
+                {"dates": [], "returns": [], "all_time_return": None, "as_of": None}
+            )
+
+        try:
+            months = int(months_param)
+        except (TypeError, ValueError):
+            months = None
+
+        if months and months > 0:
+            cutoff = all_dates[-1] - relativedelta(months=months)
+            start_idx = next(
+                (i for i, d in enumerate(all_dates) if d >= cutoff), 0
+            )
+        else:
+            start_idx = 0
+
+        dates = all_dates[start_idx:]
+        mvs = market_values[start_idx:]
+        nis = net_investments[start_idx:]
+
+        # In normalized mode the denominator is the last day's net investment
+        # for every point, so the line shows gain/loss expressed against the
+        # current portfolio size (avoids spiky early-day swings on small
+        # initial investments).
+        last_ni_full = net_investments[-1] if net_investments else 0
+        denom = last_ni_full if normalize else None
+
+        returns = []
+        for mv, ni in zip(mvs, nis):
+            d = denom if normalize else ni
+            if d and d > 0:
+                returns.append(round(((mv - ni) / d) * 100, 2))
+            else:
+                returns.append(0.0)
+
+        # All-time return: computed from the full untrimmed history so it stays
+        # the same regardless of the chart's `months` window.
+        last_mv = market_values[-1]
+        last_ni = net_investments[-1]
+        all_time_return = (
+            round(((last_mv - last_ni) / last_ni) * 100, 2) if last_ni > 0 else 0.0
+        )
+
+        return Response(
+            {
+                "dates": [d.isoformat() for d in dates],
+                "returns": returns,
+                "all_time_return": all_time_return,
+                "as_of": dates[-1].isoformat() if dates else None,
+            }
+        )
+
+
 class UsersListView(APIView):
     """Simple list of users with integer IDs for filtering."""
 
