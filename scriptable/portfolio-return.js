@@ -9,7 +9,9 @@ const CONFIG = {
   USER_ID: 1, // your user id
   MONTHS: 12, // 1Y
   NORMALIZE: true, // matches the "Normalized" toggle in PortfolioReturn.jsx
-  REFRESH_MINUTES: 30,
+  GRADIENT_LAYERS: 6, // chart fill fade — more = smoother gradient
+  BACKGROUND: "dark", // "dark" | "bright" | "auto" (auto = follow system appearance)
+  REFRESH_MINUTES: 300,
 };
 
 const KEY_ACCESS = "investments_widget_access";
@@ -18,6 +20,34 @@ const CACHE_FILE = "investments-widget-portfolio-return.json";
 
 const COLOR_POS = new Color("#2eb872");
 const COLOR_NEG = new Color("#e6394a");
+
+// Background presets: top → bottom hex.
+const BG_GRADIENTS = {
+  dark: ["#313031", "#151515"],
+  bright: ["#ffffff", "#f0efef"],
+};
+
+function resolveBackground() {
+  if (CONFIG.BACKGROUND === "auto") {
+    return Device.isUsingDarkAppearance()
+      ? BG_GRADIENTS.dark
+      : BG_GRADIENTS.bright;
+  }
+  return BG_GRADIENTS[CONFIG.BACKGROUND] || BG_GRADIENTS.dark;
+}
+
+function parseHex(hex) {
+  const h = hex.replace("#", "");
+  return [
+    parseInt(h.substring(0, 2), 16),
+    parseInt(h.substring(2, 4), 16),
+    parseInt(h.substring(4, 6), 16),
+  ];
+}
+
+function toHex(r, g, b) {
+  return "#" + [r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("");
+}
 
 // ---------- auth ----------
 
@@ -124,15 +154,23 @@ function loadCache() {
 function drawChart(data, width, height, headline, stale) {
   const dc = new DrawContext();
   dc.size = new Size(width, height);
-  dc.opaque = false;
+  dc.opaque = true;
   dc.respectScreenScale = true;
+
+  // Paint the background gradient first so it sits below everything else.
+  // (DrawContext has no native gradient — we fake it with horizontal stripes.)
+  drawBackgroundGradient(dc, width, height);
 
   const returns = (data.returns || []).filter(
     (v) => v !== null && v !== undefined,
   );
 
-  const fillPos = new Color("#2eb872", 0.18);
-  const fillNeg = new Color("#e6394a", 0.18);
+  // Faked vertical gradient: stack N translucent layers, each shorter than
+  // the last (its bottom edge follows the line, scaled toward the baseline).
+  // Areas near the line accumulate all layers; areas near the zero baseline
+  // are covered only by the largest layer (~0.04 alpha).
+  const fillPos = new Color("#2eb872", 0.04);
+  const fillNeg = new Color("#e6394a", 0.04);
 
   // Y range with a little padding
   let minY = returns.length ? Math.min(...returns) : 0;
@@ -141,12 +179,10 @@ function drawChart(data, width, height, headline, stale) {
   minY -= span * 0.1;
   maxY += span * 0.1;
 
-  // No padding at all — the chart truly fills the canvas edge-to-edge.
-  // The y-range already has a 10% buffer so the line never sits on the
-  // canvas border; the headline text overlaps the top of the chart on
-  // purpose, like a stocks-app widget.
-  const padL = 0,
-    padR = 0,
+  // Side padding so the line and grid don't run all the way to the widget's
+  // rounded corners. The y-range already has a 10% buffer for top/bottom.
+  const padL = 20,
+    padR = 20,
     padT = 0,
     padB = 0;
   const innerW = width - padL - padR;
@@ -155,34 +191,16 @@ function drawChart(data, width, height, headline, stale) {
   const xAt = (i) => padL + (i / (returns.length - 1)) * innerW;
   const yAt = (v) => padT + ((maxY - v) / (maxY - minY)) * innerH;
   const zeroY = yAt(0);
-  const zeroVisible = minY < 0 && maxY > 0;
+
+  // Day-over-day change in % points (last point minus the previous one).
+  const daily =
+    returns.length >= 2
+      ? returns[returns.length - 1] - returns[returns.length - 2]
+      : null;
 
   if (returns.length < 2) {
-    drawHeadline(dc, width, headline, stale);
+    drawHeadline(dc, width, height, headline, stale, daily);
     return dc.getImage();
-  }
-
-  // Horizontal grid
-  dc.setStrokeColor(new Color("#888888", 0.25));
-  dc.setLineWidth(1.0);
-  for (let i = 0; i <= 4; i++) {
-    const y = padT + (i / 4) * innerH;
-    const p = new Path();
-    p.move(new Point(padL, y));
-    p.addLine(new Point(width - padR, y));
-    dc.addPath(p);
-    dc.strokePath();
-  }
-
-  // Zero baseline (only drawn if visible inside chart)
-  if (zeroVisible) {
-    const p = new Path();
-    p.move(new Point(padL, zeroY));
-    p.addLine(new Point(width - padR, zeroY));
-    dc.setStrokeColor(new Color("#888888", 0.45));
-    dc.setLineWidth(0.7);
-    dc.addPath(p);
-    dc.strokePath();
   }
 
   // Split the polyline into contiguous same-sign segments,
@@ -217,17 +235,28 @@ function drawChart(data, width, height, headline, stale) {
   }
   if (current) segments.push(current);
 
-  // Fills (each segment closes back along the zero line)
+  // Fills — N stacked layers per segment to approximate a vertical gradient
+  // that fades from the line toward the zero baseline. The k-th layer's
+  // bottom edge follows the segment's line, scaled toward zeroY by
+  // `fraction`. Layer 0 is the full area (bottom == zeroY); the last layer
+  // is a thin band that only hugs the line.
   for (const seg of segments) {
     if (seg.pts.length < 2) continue;
-    const path = new Path();
-    path.move(new Point(seg.pts[0].x, zeroY));
-    for (const p of seg.pts) path.addLine(p);
-    path.addLine(new Point(seg.pts[seg.pts.length - 1].x, zeroY));
-    path.closeSubpath();
-    dc.setFillColor(seg.pos ? fillPos : fillNeg);
-    dc.addPath(path);
-    dc.fillPath();
+    const fillColor = seg.pos ? fillPos : fillNeg;
+    for (let k = 0; k < CONFIG.GRADIENT_LAYERS; k++) {
+      const fraction = (CONFIG.GRADIENT_LAYERS - k) / CONFIG.GRADIENT_LAYERS;
+      const path = new Path();
+      path.move(seg.pts[0]);
+      for (let i = 1; i < seg.pts.length; i++) path.addLine(seg.pts[i]);
+      for (let i = seg.pts.length - 1; i >= 0; i--) {
+        const p = seg.pts[i];
+        path.addLine(new Point(p.x, p.y + (zeroY - p.y) * fraction));
+      }
+      path.closeSubpath();
+      dc.setFillColor(fillColor);
+      dc.addPath(path);
+      dc.fillPath();
+    }
   }
 
   // Stroked line, colored per segment
@@ -237,7 +266,7 @@ function drawChart(data, width, height, headline, stale) {
     path.move(seg.pts[0]);
     for (let i = 1; i < seg.pts.length; i++) path.addLine(seg.pts[i]);
     dc.setStrokeColor(seg.pos ? COLOR_POS : COLOR_NEG);
-    dc.setLineWidth(2);
+    dc.setLineWidth(3.5);
     dc.addPath(path);
     dc.strokePath();
   }
@@ -253,12 +282,12 @@ function drawChart(data, width, height, headline, stale) {
   }
 
   // Headline text overlaid on top of the chart (top-left corner).
-  drawHeadline(dc, width, headline, stale);
+  drawHeadline(dc, width, height, headline, stale, daily);
 
   return dc.getImage();
 }
 
-function drawHeadline(dc, width, headline, stale) {
+function drawHeadline(dc, width, height, headline, stale, daily) {
   if (headline === null || headline === undefined) return;
   const sign = headline >= 0 ? "+" : "";
   const text = `${sign}${headline.toFixed(2)}%`;
@@ -266,13 +295,22 @@ function drawHeadline(dc, width, headline, stale) {
   dc.setFont(Font.systemFont(48));
   dc.setTextColor(headline >= 0 ? COLOR_POS : COLOR_NEG);
   dc.setTextAlignedLeft();
-  dc.drawText(text, new Point(16, 10));
+  dc.drawText(text, new Point(20, 24));
+
+  // Day-over-day variation under the headline, smaller, with an arrow.
+  if (daily !== null && daily !== undefined && Math.abs(daily) >= 0.005) {
+    const arrow = daily >= 0 ? "▲" : "▼";
+    const deltaText = `${arrow} ${Math.abs(daily).toFixed(2)}%`;
+    dc.setFont(Font.systemFont(28));
+    dc.setTextColor(daily >= 0 ? COLOR_POS : COLOR_NEG);
+    dc.drawText(deltaText, new Point(20, 96));
+  }
 
   if (stale) {
     dc.setFont(Font.systemFont(20));
     dc.setTextColor(new Color("#888888"));
-    dc.setTextAlignedRight();
-    dc.drawTextInRect("cached", new Rect(width - 200, 22, 184, 24));
+    dc.setTextAlignedCenter();
+    dc.drawTextInRect("cached", new Rect(0, height - 32, width, 24));
     dc.setTextAlignedLeft();
   }
 }
@@ -298,11 +336,40 @@ function formatDate(iso) {
   return `${parseInt(d, 10)} ${months[parseInt(m, 10) - 1]} ${y}`;
 }
 
+function drawBackgroundGradient(dc, width, height) {
+  const [topHex, bottomHex] = resolveBackground();
+  const top = parseHex(topHex);
+  const bottom = parseHex(bottomHex);
+  const stripes = 60;
+  for (let i = 0; i < stripes; i++) {
+    const t = i / (stripes - 1);
+    const r = Math.round(top[0] + (bottom[0] - top[0]) * t);
+    const g = Math.round(top[1] + (bottom[1] - top[1]) * t);
+    const b = Math.round(top[2] + (bottom[2] - top[2]) * t);
+    dc.setFillColor(new Color(toHex(r, g, b)));
+    const y0 = Math.floor((i / stripes) * height);
+    const y1 = Math.ceil(((i + 1) / stripes) * height);
+    dc.fillRect(new Rect(0, y0, width, y1 - y0 + 1));
+  }
+}
+
+function applyWidgetGradient(w) {
+  // Used only by the error widget (which has no chart image to bake into).
+  const [topHex, bottomHex] = resolveBackground();
+  const g = new LinearGradient();
+  g.colors = [new Color(topHex), new Color(bottomHex)];
+  g.locations = [0, 1];
+  g.startPoint = new Point(0.5, 0);
+  g.endPoint = new Point(0.5, 1);
+  w.backgroundGradient = g;
+  w.backgroundColor = new Color(bottomHex);
+}
+
 function buildWidget(data, stale) {
   const w = new ListWidget();
-  w.backgroundColor = Color.dynamic(new Color("#ffffff"), new Color("#1c1c1e"));
-  // Tight padding — the chart image fills the entire available space and the
-  // headline % is drawn directly onto the canvas, overlapping the line.
+  // The chart canvas paints the gradient itself, so we set NO widget
+  // background — otherwise iOS would composite the widget gradient over the
+  // chart image and hide it.
   w.setPadding(0, 0, 0, 0);
   w.refreshAfterDate = new Date(
     Date.now() + CONFIG.REFRESH_MINUTES * 60 * 1000,
@@ -320,7 +387,7 @@ function buildWidget(data, stale) {
 
 function buildErrorWidget(message) {
   const w = new ListWidget();
-  w.backgroundColor = Color.dynamic(new Color("#ffffff"), new Color("#1c1c1e"));
+  applyWidgetGradient(w);
   w.setPadding(14, 14, 14, 14);
   const t = w.addText("Portfolio Return");
   t.font = Font.semiboldSystemFont(12);
