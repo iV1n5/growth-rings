@@ -9,7 +9,7 @@ const CONFIG = {
   USER_ID: 1, // your user id
   MONTHS: 12, // 1Y
   NORMALIZE: true, // matches the "Normalized" toggle in PortfolioReturn.jsx
-  GRADIENT_LAYERS: 6, // chart fill fade — more = smoother gradient
+  GRADIENT_LAYERS: 10, // chart fill fade — more = smoother gradient
   BACKGROUND: "dark", // "dark" | "bright" | "auto" (auto = follow system appearance)
   REFRESH_MINUTES: 300,
 };
@@ -18,7 +18,7 @@ const KEY_ACCESS = "investments_widget_access";
 const KEY_REFRESH = "investments_widget_refresh";
 const CACHE_FILE = "investments-widget-portfolio-return.json";
 
-const COLOR_POS = new Color("#2eb872");
+const COLOR_POS = new Color("#66C464");
 const COLOR_NEG = new Color("#e6394a");
 
 // Background presets: top → bottom hex.
@@ -165,12 +165,15 @@ function drawChart(data, width, height, headline, stale) {
     (v) => v !== null && v !== undefined,
   );
 
-  // Faked vertical gradient: stack N translucent layers, each shorter than
-  // the last (its bottom edge follows the line, scaled toward the baseline).
-  // Areas near the line accumulate all layers; areas near the zero baseline
-  // are covered only by the largest layer (~0.04 alpha).
-  const fillPos = new Color("#2eb872", 0.04);
-  const fillNeg = new Color("#e6394a", 0.04);
+  // Faked vertical gradient — the per-layer alpha is interpolated so the
+  // bottom-most (full-area) layer has α=0 and the top-most (thin band at
+  // the line) has α=PEAK_ALPHA. Cumulative alpha at any point is the sum
+  // of every layer that covers it, which fades smoothly from ~PEAK_ALPHA *
+  // N/2 at the line down to 0 at the baseline — so there's no visible
+  // horizontal edge where the fill ends.
+  const POS_HEX = "#66C464";
+  const NEG_HEX = "#e6394a";
+  const PEAK_ALPHA = 0.07;
 
   // Y range with a little padding
   let minY = returns.length ? Math.min(...returns) : 0;
@@ -179,12 +182,13 @@ function drawChart(data, width, height, headline, stale) {
   minY -= span * 0.1;
   maxY += span * 0.1;
 
-  // Side padding so the line and grid don't run all the way to the widget's
-  // rounded corners. The y-range already has a 10% buffer for top/bottom.
-  const padL = 20,
-    padR = 20,
-    padT = 0,
-    padB = 0;
+  // Slightly larger inset for the chart than the text uses (24 for the text
+  // bounding box, 30 here) so the chart aligns with the *visible* glyphs of
+  // the headline rather than with the bbox edge.
+  const padL = 30,
+    padR = 30,
+    padT = 30,
+    padB = 30;
   const innerW = width - padL - padR;
   const innerH = height - padT - padB;
 
@@ -235,6 +239,24 @@ function drawChart(data, width, height, headline, stale) {
   }
   if (current) segments.push(current);
 
+  // Skip the bg gradient under the chart line — paint a solid block of the
+  // gradient's BOTTOM color from the line down to the canvas bottom. The
+  // gradient stays visible above the line; below the line it's flat black
+  // (or the bright theme's flat bottom shade).
+  const [, bgBottomHex] = resolveBackground();
+  const backdropColor = new Color(bgBottomHex);
+  for (const seg of segments) {
+    if (seg.pts.length < 2) continue;
+    const path = new Path();
+    path.move(new Point(seg.pts[0].x, height));
+    for (const p of seg.pts) path.addLine(p);
+    path.addLine(new Point(seg.pts[seg.pts.length - 1].x, height));
+    path.closeSubpath();
+    dc.setFillColor(backdropColor);
+    dc.addPath(path);
+    dc.fillPath();
+  }
+
   // Fills — N stacked layers per segment to approximate a vertical gradient
   // that fades from the line toward the zero baseline. The k-th layer's
   // bottom edge follows the segment's line, scaled toward zeroY by
@@ -242,9 +264,11 @@ function drawChart(data, width, height, headline, stale) {
   // is a thin band that only hugs the line.
   for (const seg of segments) {
     if (seg.pts.length < 2) continue;
-    const fillColor = seg.pos ? fillPos : fillNeg;
-    for (let k = 0; k < CONFIG.GRADIENT_LAYERS; k++) {
+    const baseHex = seg.pos ? POS_HEX : NEG_HEX;
+    for (let k = 1; k < CONFIG.GRADIENT_LAYERS; k++) {
+      // k=0 would be the full area (bottom at zeroY) but with α=0 — skip it.
       const fraction = (CONFIG.GRADIENT_LAYERS - k) / CONFIG.GRADIENT_LAYERS;
+      const alpha = (k / (CONFIG.GRADIENT_LAYERS - 1)) * PEAK_ALPHA;
       const path = new Path();
       path.move(seg.pts[0]);
       for (let i = 1; i < seg.pts.length; i++) path.addLine(seg.pts[i]);
@@ -253,7 +277,7 @@ function drawChart(data, width, height, headline, stale) {
         path.addLine(new Point(p.x, p.y + (zeroY - p.y) * fraction));
       }
       path.closeSubpath();
-      dc.setFillColor(fillColor);
+      dc.setFillColor(new Color(baseHex, alpha));
       dc.addPath(path);
       dc.fillPath();
     }
@@ -266,19 +290,9 @@ function drawChart(data, width, height, headline, stale) {
     path.move(seg.pts[0]);
     for (let i = 1; i < seg.pts.length; i++) path.addLine(seg.pts[i]);
     dc.setStrokeColor(seg.pos ? COLOR_POS : COLOR_NEG);
-    dc.setLineWidth(3.5);
+    dc.setLineWidth(4);
     dc.addPath(path);
     dc.strokePath();
-  }
-
-  // End-of-line dot, colored by the final segment
-  const lastSeg = segments[segments.length - 1];
-  if (lastSeg && lastSeg.pts.length > 0) {
-    const last = lastSeg.pts[lastSeg.pts.length - 1];
-    dc.setFillColor(lastSeg.pos ? COLOR_POS : COLOR_NEG);
-    dc.fillEllipse(new Rect(last.x - 3, last.y - 3, 6, 6));
-    dc.setFillColor(new Color("#ffffff"));
-    dc.fillEllipse(new Rect(last.x - 1.5, last.y - 1.5, 3, 3));
   }
 
   // Headline text overlaid on top of the chart (top-left corner).
@@ -295,22 +309,23 @@ function drawHeadline(dc, width, height, headline, stale, daily) {
   dc.setFont(Font.systemFont(48));
   dc.setTextColor(headline >= 0 ? COLOR_POS : COLOR_NEG);
   dc.setTextAlignedLeft();
-  dc.drawText(text, new Point(20, 24));
+  dc.drawText(text, new Point(24, 24));
 
-  // Day-over-day variation under the headline, smaller, with an arrow.
+  // Day-over-day variation under the headline, smaller, bold, with an arrow.
   if (daily !== null && daily !== undefined && Math.abs(daily) >= 0.005) {
     const arrow = daily >= 0 ? "▲" : "▼";
     const deltaText = `${arrow} ${Math.abs(daily).toFixed(2)}%`;
-    dc.setFont(Font.systemFont(28));
+    dc.setFont(Font.boldSystemFont(28));
     dc.setTextColor(daily >= 0 ? COLOR_POS : COLOR_NEG);
-    dc.drawText(deltaText, new Point(20, 96));
+    dc.setTextAlignedLeft();
+    dc.drawText(deltaText, new Point(24, 96));
   }
 
   if (stale) {
     dc.setFont(Font.systemFont(20));
     dc.setTextColor(new Color("#888888"));
     dc.setTextAlignedCenter();
-    dc.drawTextInRect("cached", new Rect(0, height - 32, width, 24));
+    dc.drawTextInRect("cached", new Rect(0, height - 48, width, 24));
     dc.setTextAlignedLeft();
   }
 }
