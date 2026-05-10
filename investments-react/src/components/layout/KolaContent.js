@@ -273,6 +273,14 @@ export default function KolaContent() {
               </ProtectedRoute>
             }
           />
+          <Route
+            path="/bondperformance/"
+            element={
+              <ProtectedRoute>
+                <KolaPages.BONDPERFORMANCE />
+              </ProtectedRoute>
+            }
+          />
         </Routes>
       </Content>
       <KolaFooter />

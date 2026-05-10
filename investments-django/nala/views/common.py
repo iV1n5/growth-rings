@@ -19,6 +19,7 @@ from ..models import (
     StockPriceHistory,
     DataQualityLog,
     User,
+    BondPurchase,
 )
 from ..serializers import MovementSerializer
 
@@ -289,11 +290,16 @@ class PerformanceView(APIView):
 class SavingsPerformanceView(APIView):
     def get(self, request):
         user_ids = _parse_user_ids(request)
+        include_virtual = (
+            request.query_params.get("include_virtual", "false").lower() == "true"
+        )
         savings_accounts = SavingsAccount.objects.select_related(
             "trading_platform"
         ).all()
         if user_ids is not None:
             savings_accounts = savings_accounts.filter(user_id__in=user_ids)
+        if not include_virtual:
+            savings_accounts = savings_accounts.filter(virtual=False)
         today = timezone.now().date()
 
         performance_data = []
@@ -345,6 +351,21 @@ class SavingsPerformanceView(APIView):
             )
             total_value_net = amount + interest_value_net
 
+            # CAGR — annualized return on the principal, assuming no
+            # reinvestment of interest. For a savings account with simple
+            # interest accrual, this is just (1 + total_return)^(1/years) − 1
+            # where years = duration_months / 12.
+            years_total = float(duration_years) if duration_years else 0.0
+            yearly_return_gross = 0.0
+            yearly_return_net = 0.0
+            if years_total > 0 and amount > 0:
+                ratio_g = 1 + float(interest_value_gross) / float(amount)
+                ratio_n = 1 + float(interest_value_net) / float(amount)
+                if ratio_g > 0:
+                    yearly_return_gross = (ratio_g ** (1 / years_total) - 1) * 100
+                if ratio_n > 0:
+                    yearly_return_net = (ratio_n ** (1 / years_total) - 1) * 100
+
             platform_name = sa.trading_platform.name if sa.trading_platform else ""
 
             performance_data.append(
@@ -364,6 +385,8 @@ class SavingsPerformanceView(APIView):
                     "amount": float(amount),
                     "yearly_interest_percentage": float(yearly_rate * 100),
                     "interest_percentage_gross": float(interest_percentage_gross),
+                    "yearly_return_gross": yearly_return_gross,
+                    "yearly_return_net": yearly_return_net,
                     "interest_value_gross": float(interest_value_gross),
                     "total_value_gross": float(total_value_gross),
                     "tax_percentage": float(tax_percentage * 100),
@@ -375,6 +398,201 @@ class SavingsPerformanceView(APIView):
             )
 
         return Response(performance_data, status=status.HTTP_200_OK)
+
+
+class BondPerformanceView(APIView):
+    """
+    Per-purchase buy-and-hold performance for bonds. Mirrors
+    SavingsPerformanceView's column layout so the two pages can use the same
+    EditableTable shape.
+
+    Numbers are projections to maturity:
+      amount                 = total cash you put in at purchase (clean +
+                               accrued + commission)
+      interest_value_gross   = (sum of remaining coupons gross) +
+                               (redemption value − cash_paid_clean) −
+                               accrued − commission
+                             = pre-tax profit you'd realize at maturity
+      tax_value              = tax_rate × max(0, sum_coupons − accrued) +
+                               tax_rate × max(0, capital_gain)
+      interest_value_net     = interest_value_gross − tax_value
+      total_value_*          = amount + interest_value_*
+
+    Matured purchases are skipped (same as savings accounts that already
+    completed).
+    """
+
+    def get(self, request):
+        user_ids = _parse_user_ids(request)
+        include_virtual = (
+            request.query_params.get("include_virtual", "false").lower() == "true"
+        )
+        purchases = BondPurchase.objects.select_related(
+            "bond", "trading_platform", "user"
+        ).all()
+        if user_ids is not None:
+            purchases = purchases.filter(user_id__in=user_ids)
+        if not include_virtual:
+            purchases = purchases.filter(virtual=False)
+        today = timezone.now().date()
+
+        results = []
+        for p in purchases:
+            bond = p.bond
+            start = p.purchase_date
+            end = bond.maturity_date
+
+            if end < today:
+                continue  # already matured — skip
+
+            actual = min(today, end)
+
+            delta = relativedelta(actual, start)
+            duration_display = f"{delta.years}y {delta.months}m {delta.days}d"
+            total_months = (end.year - start.year) * 12 + (end.month - start.month)
+
+            cash_paid_clean = p.cash_paid_clean
+            accrued = p.accrued_interest_paid or Decimal("0")
+            commission = p.commission or Decimal("0")
+            total_invested = cash_paid_clean + accrued + commission
+            redemption_value = p.redemption_value
+            capital_gain = redemption_value - cash_paid_clean
+
+            # Reconstruct future coupon schedule by walking back from
+            # maturity_date in steps of (12/freq) months until before the
+            # purchase_date. Zero-coupon bonds (rate=0 or freq=0) yield 0
+            # coupons.
+            if bond.coupon_rate == 0 or bond.coupon_frequency == 0:
+                coupons_remaining = 0
+                coupons_gross = Decimal("0")
+            else:
+                months_per_coupon = 12 // bond.coupon_frequency
+                coupon_dates = []
+                cursor = end
+                while cursor > start:
+                    coupon_dates.append(cursor)
+                    cursor = cursor - relativedelta(months=months_per_coupon)
+                coupons_remaining = len(coupon_dates)
+                coupons_gross = p.coupon_amount_gross * coupons_remaining
+
+            tax_rate = bond.tax_rate
+            # Italian fiscal model: accrued offsets the first coupon's
+            # taxable amount.
+            taxable_coupons = max(Decimal("0"), coupons_gross - accrued)
+            tax_on_coupons = taxable_coupons * tax_rate
+
+            # Italian fiscal split for the gain on the principal:
+            #   "disaggio di emissione" (= redemption_price − issue_price)
+            #   accrues linearly issue_date → maturity_date and is taxed as
+            #   coupon-like income for the buyer over their holding period.
+            #   The residual gain = fiscal_value_at_purchase − purchase_price
+            #   is the "pure" capital gain (or loss, if negative — losses
+            #   produce no tax).
+            # If issue_date is missing or issue_price == redemption_price we
+            # fall back to the simple model (all gain treated as capital).
+            buyer_disaggio = Decimal("0")
+            pure_capital_gain = capital_gain
+            if (
+                bond.issue_date is not None
+                and bond.issue_price != bond.redemption_price
+            ):
+                total_days = (bond.maturity_date - bond.issue_date).days
+                buyer_days = (bond.maturity_date - start).days
+                if total_days > 0 and buyer_days > 0:
+                    fiscal_value = bond.issue_price + (
+                        bond.redemption_price - bond.issue_price
+                    ) * Decimal(total_days - buyer_days) / Decimal(total_days)
+                    buyer_disaggio = (
+                        (bond.redemption_price - fiscal_value)
+                        * p.nominal_amount
+                        / Decimal("100")
+                    )
+                    pure_capital_gain = (
+                        (fiscal_value - p.purchase_price)
+                        * p.nominal_amount
+                        / Decimal("100")
+                    )
+
+            tax_on_disaggio = max(Decimal("0"), buyer_disaggio) * tax_rate
+            tax_on_capital = max(Decimal("0"), pure_capital_gain) * tax_rate
+            tax_value = tax_on_coupons + tax_on_disaggio + tax_on_capital
+
+            # Net cash profit at maturity (vs. total_invested).
+            interest_value_gross = (
+                coupons_gross + redemption_value - total_invested
+            )
+            interest_value_net = interest_value_gross - tax_value
+            total_value_gross = total_invested + interest_value_gross
+            total_value_net = total_invested + interest_value_net
+
+            interest_pct_gross = (
+                (interest_value_gross / total_invested * 100)
+                if total_invested > 0
+                else Decimal("0")
+            )
+            interest_pct_net = (
+                (interest_value_net / total_invested * 100)
+                if total_invested > 0
+                else Decimal("0")
+            )
+
+            total_days = (end - start).days
+            elapsed_days = (actual - start).days
+            progress = (
+                round(elapsed_days / total_days * 100, 1) if total_days > 0 else 0.0
+            )
+
+            # CAGR — annualized return assuming no reinvestment of coupons.
+            # Formula: (final_value / initial)^(1/years) − 1.
+            years = total_days / 365.25 if total_days > 0 else 0.0
+            yearly_return_gross = 0.0
+            yearly_return_net = 0.0
+            if years > 0 and total_invested > 0:
+                ratio_g = 1 + float(interest_value_gross) / float(total_invested)
+                ratio_n = 1 + float(interest_value_net) / float(total_invested)
+                if ratio_g > 0:
+                    yearly_return_gross = (ratio_g ** (1 / years) - 1) * 100
+                if ratio_n > 0:
+                    yearly_return_net = (ratio_n ** (1 / years) - 1) * 100
+
+            results.append(
+                {
+                    "bond_name": bond.name,
+                    "bond_isin": bond.isin,
+                    "platform_name": (
+                        p.trading_platform.name if p.trading_platform else ""
+                    ),
+                    "purchase_date": start,
+                    "maturity_date": end,
+                    "duration_months": total_months,
+                    "duration_display": duration_display,
+                    "progress_percentage": progress,
+                    "amount": float(total_invested),
+                    "cash_paid_clean": float(cash_paid_clean),
+                    "accrued_interest_paid": float(accrued),
+                    "commission": float(commission),
+                    "yearly_interest_percentage": float(bond.coupon_rate),
+                    "coupon_frequency": bond.coupon_frequency,
+                    "coupons_remaining": coupons_remaining,
+                    "interest_percentage_gross": float(interest_pct_gross),
+                    "yearly_return_gross": yearly_return_gross,
+                    "yearly_return_net": yearly_return_net,
+                    "interest_value_gross": float(interest_value_gross),
+                    "total_value_gross": float(total_value_gross),
+                    "tax_percentage": float(tax_rate * 100),
+                    "tax_value": float(tax_value),
+                    "tax_on_coupons": float(tax_on_coupons),
+                    "tax_on_disaggio": float(tax_on_disaggio),
+                    "tax_on_capital_gain": float(tax_on_capital),
+                    "buyer_disaggio": float(buyer_disaggio),
+                    "pure_capital_gain": float(pure_capital_gain),
+                    "interest_percentage_net": float(interest_pct_net),
+                    "interest_value_net": float(interest_value_net),
+                    "total_value_net": float(total_value_net),
+                }
+            )
+
+        return Response(results, status=status.HTTP_200_OK)
 
 
 class PortfolioView(APIView):
@@ -529,6 +747,8 @@ class PortfolioView(APIView):
             savings_accounts = savings_accounts.filter(
                 trading_platform_id__in=platform_ids
             )
+        if not include_virtual:
+            savings_accounts = savings_accounts.filter(virtual=False)
 
         for sa in savings_accounts:
             amount = sa.amount
@@ -576,6 +796,117 @@ class PortfolioView(APIView):
                     "current_value": float(total_value_net),
                     "duration_years": sa_duration_years,
                     "annualized_return": sa_annualized_return,
+                }
+            )
+
+        # --- Bond purchases (active only — same buy-and-hold model as
+        # BondPerformanceView, projecting cash flows to maturity).
+        bond_purchases = BondPurchase.objects.select_related(
+            "bond", "trading_platform"
+        ).all()
+        if user_ids is not None:
+            bond_purchases = bond_purchases.filter(user_id__in=user_ids)
+        if platform_ids is not None:
+            bond_purchases = bond_purchases.filter(
+                trading_platform_id__in=platform_ids
+            )
+        if not include_virtual:
+            bond_purchases = bond_purchases.filter(virtual=False)
+
+        for p in bond_purchases:
+            bond = p.bond
+            start = p.purchase_date
+            end = bond.maturity_date
+            if end < today:
+                continue
+
+            cash_paid_clean = p.cash_paid_clean
+            accrued = p.accrued_interest_paid or Decimal("0")
+            commission = p.commission or Decimal("0")
+            total_invested = cash_paid_clean + accrued + commission
+            redemption_value = p.redemption_value
+            capital_gain = redemption_value - cash_paid_clean
+
+            if bond.coupon_rate == 0 or bond.coupon_frequency == 0:
+                coupons_gross = Decimal("0")
+            else:
+                months_per_coupon = 12 // bond.coupon_frequency
+                coupon_dates = []
+                cursor = end
+                while cursor > start:
+                    coupon_dates.append(cursor)
+                    cursor = cursor - relativedelta(months=months_per_coupon)
+                coupons_gross = p.coupon_amount_gross * len(coupon_dates)
+
+            tax_rate = bond.tax_rate
+            taxable_coupons = max(Decimal("0"), coupons_gross - accrued)
+            tax_on_coupons = taxable_coupons * tax_rate
+            buyer_disaggio = Decimal("0")
+            pure_capital_gain = capital_gain
+            if (
+                bond.issue_date is not None
+                and bond.issue_price != bond.redemption_price
+            ):
+                total_days_b = (bond.maturity_date - bond.issue_date).days
+                buyer_days = (bond.maturity_date - start).days
+                if total_days_b > 0 and buyer_days > 0:
+                    fiscal_value = bond.issue_price + (
+                        bond.redemption_price - bond.issue_price
+                    ) * Decimal(total_days_b - buyer_days) / Decimal(total_days_b)
+                    buyer_disaggio = (
+                        (bond.redemption_price - fiscal_value)
+                        * p.nominal_amount
+                        / Decimal("100")
+                    )
+                    pure_capital_gain = (
+                        (fiscal_value - p.purchase_price)
+                        * p.nominal_amount
+                        / Decimal("100")
+                    )
+            tax_on_disaggio = max(Decimal("0"), buyer_disaggio) * tax_rate
+            tax_on_capital = max(Decimal("0"), pure_capital_gain) * tax_rate
+            tax_value = tax_on_coupons + tax_on_disaggio + tax_on_capital
+
+            interest_value_gross = (
+                coupons_gross + redemption_value - total_invested
+            )
+            interest_value_net = interest_value_gross - tax_value
+            total_value_net = total_invested + interest_value_net
+
+            interest_pct_gross = (
+                (interest_value_gross / total_invested * 100)
+                if total_invested > 0
+                else Decimal("0")
+            )
+            interest_pct_net = (
+                (interest_value_net / total_invested * 100)
+                if total_invested > 0
+                else Decimal("0")
+            )
+
+            total_days = (end - start).days
+            duration_years_b = (
+                round(total_days / 365.25, 2) if total_days > 0 else 0.0
+            )
+            annualized_return_b = None
+            if duration_years_b > 0 and total_invested > 0:
+                ratio_n = 1 + float(interest_value_net) / float(total_invested)
+                if ratio_n > 0:
+                    annualized_return_b = round(
+                        (ratio_n ** (1 / duration_years_b) - 1) * 100, 2
+                    )
+
+            portfolio_data.append(
+                {
+                    "type": "BOND",
+                    "name": bond.name,
+                    "invested": float(total_invested),
+                    "interest_percentage_gross": float(interest_pct_gross),
+                    "interest_percentage_net": float(interest_pct_net),
+                    "interest_value_net": float(interest_value_net),
+                    "current_value": float(total_value_net),
+                    "duration_years": duration_years_b,
+                    "annualized_return": annualized_return_b,
                 }
             )
 

@@ -117,6 +117,12 @@ const items = [
         permission: "",
         label: <Link to="/bondpurchases/">Purchases</Link>,
       },
+      {
+        key: "bonds-performance",
+        icon: <PercentIcon />,
+        permission: "",
+        label: <Link to="/bondperformance/">Performance</Link>,
+      },
     ],
   },
   {

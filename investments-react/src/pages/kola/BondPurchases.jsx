@@ -1,5 +1,5 @@
-import React, { useState, useCallback, useEffect, useRef } from "react";
-import { Tag, Alert } from "antd";
+import React, { useState, useCallback, useEffect, useRef, useMemo } from "react";
+import { Tag, Alert, Segmented } from "antd";
 import dayjs from "dayjs";
 import { Link } from "react-router-dom";
 import { EditableTable } from "../../components/tables";
@@ -25,6 +25,7 @@ export default function BondPurchases() {
   const [bonds, setBonds] = useState([]);
   const [platforms, setPlatforms] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [virtualFilter, setVirtualFilter] = useState("all");
 
   const { formatMoney } = usePrivacy();
   const { effectiveUserIds, users: allUsers, currentUserId } = useUserFilter();
@@ -42,7 +43,12 @@ export default function BondPurchases() {
     try {
       const [purchasesRes, bondsRes, platformsRes] = await Promise.all([
         axiosService.get(API_ENDPOINTS.list, {
-          params: { user_ids: effectiveUserIds.join(",") },
+          // Always fetch every row; the All/Real/Virtual filter is applied
+          // client-side below.
+          params: {
+            user_ids: effectiveUserIds.join(","),
+            include_virtual: true,
+          },
         }),
         axiosService.get("nala/api/bonds/"),
         axiosService.get("nala/api/trading-platforms/"),
@@ -56,6 +62,12 @@ export default function BondPurchases() {
       setLoading(false);
     }
   }, [effectiveUserIds]);
+
+  const filteredData = useMemo(() => {
+    if (virtualFilter === "virtual") return data.filter((r) => r.virtual);
+    if (virtualFilter === "real") return data.filter((r) => !r.virtual);
+    return data;
+  }, [data, virtualFilter]);
 
   useEffect(() => {
     fetchData();
@@ -244,6 +256,16 @@ export default function BondPurchases() {
         return running ? <Tag color="green">Running</Tag> : <Tag>Matured</Tag>;
       },
     },
+    {
+      title: "Sim.",
+      dataIndex: "virtual",
+      key: "virtual",
+      inputType: "switch",
+      defaultValue: false,
+      required: false,
+      width: "5em",
+      align: "center",
+    },
   ];
 
   return (
@@ -273,7 +295,7 @@ export default function BondPurchases() {
       <EditableTable
         columns={columns}
         apiEndpoints={API_ENDPOINTS}
-        initialData={data}
+        initialData={filteredData}
         onDataChange={setData}
         loading={loading}
         showActions={true}
@@ -284,6 +306,17 @@ export default function BondPurchases() {
           canEdit: true,
           canDelete: true,
         }}
+        extraHeaderRight={
+          <Segmented
+            value={virtualFilter}
+            onChange={setVirtualFilter}
+            options={[
+              { label: "All", value: "all" },
+              { label: "Real", value: "real" },
+              { label: "Virtual", value: "virtual" },
+            ]}
+          />
+        }
         pagination={false}
         showSearchBar={true}
         baseParams={{ user_ids: effectiveUserIds.join(",") }}

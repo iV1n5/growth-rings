@@ -63,6 +63,9 @@ export default function Bonds() {
     if (formValues.redemption_price != null) {
       formValues.redemption_price = Number(formValues.redemption_price);
     }
+    if (formValues.issue_price != null) {
+      formValues.issue_price = Number(formValues.issue_price);
+    }
     return formValues;
   }, []);
 
@@ -98,7 +101,7 @@ export default function Bonds() {
       showSorterTooltip: false,
     },
     {
-      title: "Issued",
+      title: "Begins",
       dataIndex: "issue_date",
       key: "issue_date",
       inputType: "datepicker",
@@ -147,6 +150,20 @@ export default function Bonds() {
       sorter: createNumberSorter("coupon_frequency"),
       showSorterTooltip: false,
       render: (v) => (v != null ? freqLabel(Number(v)) : ""),
+    },
+    {
+      title: "Issued",
+      dataIndex: "issue_price",
+      key: "issue_price",
+      inputType: "decimal",
+      suffix: "%",
+      defaultValue: 100,
+      required: false,
+      width: "7em",
+      align: "right",
+      sorter: createNumberSorter("issue_price"),
+      showSorterTooltip: false,
+      render: (v) => (v != null ? Number(v) + " %" : ""),
     },
     {
       title: "Redemption",

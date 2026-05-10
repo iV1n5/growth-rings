@@ -17,3 +17,4 @@ export { default as DATAQUALITYLOG } from "./DataQualityLog";
 export { default as WORLDEVENTS } from "./WorldEvents";
 export { default as BONDS } from "./Bonds";
 export { default as BONDPURCHASES } from "./BondPurchases";
+export { default as BONDPERFORMANCE } from "./BondPerformance";

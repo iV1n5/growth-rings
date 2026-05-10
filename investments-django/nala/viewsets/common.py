@@ -84,6 +84,12 @@ class SavingsAccountViewSet(viewsets.ModelViewSet):
                 qs = qs.filter(user_id__in=user_ids)
             except ValueError:
                 pass
+        include_virtual = (
+            self.request.query_params.get("include_virtual", "false").lower()
+            == "true"
+        )
+        if not include_virtual:
+            qs = qs.filter(virtual=False)
         return qs
 
 
@@ -199,4 +205,10 @@ class BondPurchaseViewSet(viewsets.ModelViewSet):
                 qs = qs.filter(trading_platform_id__in=platform_ids)
             except ValueError:
                 pass
+        include_virtual = (
+            self.request.query_params.get("include_virtual", "false").lower()
+            == "true"
+        )
+        if not include_virtual:
+            qs = qs.filter(virtual=False)
         return qs

@@ -17,17 +17,37 @@ const API_ENDPOINTS = {
   delete: "nala/api/portfolio/",
 };
 
-const TYPE_GROUPS = {
-  STOCK: "Stocks & ETF",
-  ETF: "Stocks & ETF",
+// Granular bar (lower) — one slice per stock_type, fixed display order.
+const TYPE_ORDER = ["ETF", "STOCK", "ETC", "BOND", "SAVINGS"];
+const TYPE_HEX = {
+  ETF: "#52c41a", // antd green (matches ETF tag)
+  STOCK: "#f5222d", // antd red (matches STOCK tag)
+  ETC: "#faad14", // antd gold (matches ETC tag)
+  BOND: "#eb2f96", // antd magenta (matches BOND tag)
+  SAVINGS: "#722ed1", // antd purple (matches SAVINGS tag)
+};
+const TYPE_LABELS = {
+  ETF: "ETF",
+  STOCK: "Stocks",
   ETC: "ETC",
+  BOND: "Bonds",
   SAVINGS: "Savings",
 };
 
-const GROUP_COLORS = {
+// Macro bar (upper) — Stocks & ETF together (green), ETC standalone (gold),
+// Bonds & Savings together (purple).
+const MACRO_GROUPS = {
+  STOCK: "Stocks & ETF",
+  ETF: "Stocks & ETF",
+  ETC: "ETC",
+  BOND: "Bonds & Savings",
+  SAVINGS: "Bonds & Savings",
+};
+const MACRO_ORDER = ["Stocks & ETF", "ETC", "Bonds & Savings"];
+const MACRO_HEX = {
   "Stocks & ETF": "#52c41a",
   ETC: "#faad14",
-  Savings: "#722ed1",
+  "Bonds & Savings": "#722ed1",
 };
 
 const TAG_COLORS = {
@@ -35,6 +55,7 @@ const TAG_COLORS = {
   ETF: "green",
   ETC: "gold",
   SAVINGS: "purple",
+  BOND: "magenta",
 };
 
 const formatNumber = (value, decimals = 2) => {
@@ -85,21 +106,34 @@ export default function Portfolio() {
     [data],
   );
 
-  const distribution = useMemo(() => {
+  const granularDistribution = useMemo(() => {
+    if (!totalCurrentValue || data.length === 0) return [];
+    const byType = {};
+    data.forEach((record) => {
+      const type = record.type || "Other";
+      byType[type] = (byType[type] || 0) + (record.current_value || 0);
+    });
+    return TYPE_ORDER.filter((type) => (byType[type] || 0) > 0).map((type) => ({
+      type: TYPE_LABELS[type] || type,
+      value: byType[type],
+      percentage: (byType[type] / totalCurrentValue) * 100,
+      color: TYPE_HEX[type] || "#8c8c8c",
+    }));
+  }, [data, totalCurrentValue]);
+
+  const macroDistribution = useMemo(() => {
     if (!totalCurrentValue || data.length === 0) return [];
     const byGroup = {};
     data.forEach((record) => {
-      const group = TYPE_GROUPS[record.type] || record.type || "Other";
+      const group = MACRO_GROUPS[record.type] || "Other";
       byGroup[group] = (byGroup[group] || 0) + (record.current_value || 0);
     });
-    return Object.entries(byGroup)
-      .map(([group, value]) => ({
-        type: group,
-        value,
-        percentage: (value / totalCurrentValue) * 100,
-        color: GROUP_COLORS[group] || "#8c8c8c",
-      }))
-      .sort((a, b) => b.value - a.value);
+    return MACRO_ORDER.filter((g) => (byGroup[g] || 0) > 0).map((group) => ({
+      type: group,
+      value: byGroup[group],
+      percentage: (byGroup[group] / totalCurrentValue) * 100,
+      color: MACRO_HEX[group] || "#8c8c8c",
+    }));
   }, [data, totalCurrentValue]);
 
   const summaryData = useMemo(() => {
@@ -184,7 +218,7 @@ export default function Portfolio() {
       title: "Name",
       dataIndex: "name",
       key: "name",
-      width: "10em",
+      width: "12em",
       align: "left",
       sorter: createStringSorter("name"),
       showSorterTooltip: false,
@@ -302,10 +336,10 @@ export default function Portfolio() {
           <span style={{ fontSize: 13, color: "#888" }}>Include Virtuals</span>
         </div>
       </div>
-      {distribution.length > 0 && (
-        <div style={{ marginBottom: 24, width: "77em" }}>
+      {macroDistribution.length > 0 && (
+        <div style={{ marginBottom: 16, width: "77em" }}>
           <div style={{ display: "flex", borderRadius: 6, overflow: "hidden", height: 24 }}>
-            {distribution.map((item) => (
+            {macroDistribution.map((item) => (
               <Tooltip
                 key={item.type}
                 title={`${item.type}: ${formatMoney(item.value, 2)} (${formatNumber(item.percentage, 1)}%)`}
@@ -322,7 +356,36 @@ export default function Portfolio() {
             ))}
           </div>
           <div style={{ display: "flex", gap: 16, marginTop: 8, flexWrap: "wrap" }}>
-            {distribution.map((item) => (
+            {macroDistribution.map((item) => (
+              <div key={item.type} style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <div style={{ width: 12, height: 12, borderRadius: 2, backgroundColor: item.color }} />
+                <span>{item.type} {formatNumber(item.percentage, 1)}%</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      {granularDistribution.length > 0 && (
+        <div style={{ marginBottom: 24, width: "77em" }}>
+          <div style={{ display: "flex", borderRadius: 6, overflow: "hidden", height: 24 }}>
+            {granularDistribution.map((item) => (
+              <Tooltip
+                key={item.type}
+                title={`${item.type}: ${formatMoney(item.value, 2)} (${formatNumber(item.percentage, 1)}%)`}
+              >
+                <div
+                  style={{
+                    width: `${item.percentage}%`,
+                    backgroundColor: item.color,
+                    height: "100%",
+                    transition: "width 0.3s",
+                  }}
+                />
+              </Tooltip>
+            ))}
+          </div>
+          <div style={{ display: "flex", gap: 16, marginTop: 8, flexWrap: "wrap" }}>
+            {granularDistribution.map((item) => (
               <div key={item.type} style={{ display: "flex", alignItems: "center", gap: 6 }}>
                 <div style={{ width: 12, height: 12, borderRadius: 2, backgroundColor: item.color }} />
                 <span>{item.type} {formatNumber(item.percentage, 1)}%</span>

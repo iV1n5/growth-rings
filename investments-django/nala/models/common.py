@@ -187,6 +187,9 @@ class SavingsAccount(models.Model):
     yearly_interest_percentage = models.DecimalField(
         max_digits=5, decimal_places=4, default=0.0
     )
+    # Hypothetical/simulated savings deposit (for what-if planning). Excluded
+    # by default from list and performance endpoints; pass ?include_virtual=true.
+    virtual = models.BooleanField(default=False)
 
     tax_percentage = 0.26
 
@@ -293,6 +296,15 @@ class Bond(models.Model):
     coupon_frequency = models.IntegerField(default=2)
     issue_date = models.DateField(blank=True, null=True)
     maturity_date = models.DateField()
+    # Issue price — in % of nominal, like purchase_price/redemption_price.
+    # Drives the "disaggio di emissione" fiscal split: any difference between
+    # redemption_price and issue_price accrues linearly over the bond's life
+    # and is taxed as coupon-like income (vs. the residual capital gain which
+    # is the difference between fiscal value at purchase and purchase_price).
+    # Default 100 = bond issued at par (no disaggio).
+    issue_price = models.DecimalField(
+        max_digits=8, decimal_places=4, default=Decimal("100")
+    )
     redemption_price = models.DecimalField(
         max_digits=8, decimal_places=4, default=Decimal("100")
     )
@@ -333,6 +345,9 @@ class BondPurchase(models.Model):
     commission = models.DecimalField(
         max_digits=15, decimal_places=2, default=Decimal("0")
     )
+    # Hypothetical/simulated purchase (for what-if planning). Excluded by
+    # default from list and performance endpoints; pass ?include_virtual=true.
+    virtual = models.BooleanField(default=False)
 
     class Meta:
         ordering = ["-purchase_date"]

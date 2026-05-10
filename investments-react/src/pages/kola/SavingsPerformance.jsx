@@ -7,7 +7,7 @@ import {
   createDateSorter,
 } from "../../utils";
 import dayjs from "dayjs";
-import { Progress, Tooltip, Typography } from "antd";
+import { Progress, Tooltip, Typography, Switch } from "antd";
 import { usePrivacy } from "../../hooks/privacyContext";
 import { useUserFilter } from "../../hooks/userFilterContext";
 import PercentIcon from "@mui/icons-material/Percent";
@@ -32,6 +32,7 @@ const formatNumber = (value, decimals = 2) => {
 export default function SavingsPerformance() {
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [includeVirtual, setIncludeVirtual] = useState(false);
   const { formatMoney } = usePrivacy();
   const { effectiveUserIds } = useUserFilter();
 
@@ -40,7 +41,10 @@ export default function SavingsPerformance() {
 
     try {
       const response = await axiosService.get(API_ENDPOINTS.list, {
-        params: { user_ids: effectiveUserIds.join(",") },
+        params: {
+          user_ids: effectiveUserIds.join(","),
+          include_virtual: includeVirtual,
+        },
       });
       setData(response.data);
     } catch (error) {
@@ -48,7 +52,7 @@ export default function SavingsPerformance() {
     } finally {
       setLoading(false);
     }
-  }, [effectiveUserIds]);
+  }, [effectiveUserIds, includeVirtual]);
 
   useEffect(() => {
     fetchData();
@@ -229,6 +233,18 @@ export default function SavingsPerformance() {
       align: "right",
       sorter: createNumberSorter("interest_percentage_gross"),
       showSorterTooltip: false,
+      onHeaderCell: () => ({ style: { backgroundColor: "#d9f0d0" } }),
+      render: (value) => value ? <Text type={value > 0 ? "success" : value < 0 ? "danger" : undefined}>{formatNumber(value, 2)} %</Text> : "",
+    },
+    {
+      title: <div>Gross<br />Yearly %</div>,
+      dataIndex: "yearly_return_gross",
+      key: "yearly_return_gross",
+      width: "8em",
+      align: "right",
+      sorter: createNumberSorter("yearly_return_gross"),
+      showSorterTooltip: false,
+      onHeaderCell: () => ({ style: { backgroundColor: "#d9f0d0" } }),
       render: (value) => value ? <Text type={value > 0 ? "success" : value < 0 ? "danger" : undefined}>{formatNumber(value, 2)} %</Text> : "",
     },
     {
@@ -239,6 +255,7 @@ export default function SavingsPerformance() {
       align: "right",
       sorter: createNumberSorter("interest_value_gross"),
       showSorterTooltip: false,
+      onHeaderCell: () => ({ style: { backgroundColor: "#d9f0d0" } }),
       render: (value) => value ? <Text type={value > 0 ? "success" : value < 0 ? "danger" : undefined}>{formatMoney(value, 2)}</Text> : "",
     },
     {
@@ -249,6 +266,7 @@ export default function SavingsPerformance() {
       align: "right",
       sorter: createNumberSorter("total_value_gross"),
       showSorterTooltip: false,
+      onHeaderCell: () => ({ style: { backgroundColor: "#d9f0d0" } }),
       render: (value) => (value ? formatMoney(value, 2) : ""),
     },
     {
@@ -259,6 +277,7 @@ export default function SavingsPerformance() {
       align: "right",
       sorter: createNumberSorter("tax_percentage"),
       showSorterTooltip: false,
+      onHeaderCell: () => ({ style: { backgroundColor: "#f0d0d0" } }),
       render: (value) => (value ? formatNumber(value, 2) + " %" : ""),
     },
     {
@@ -269,6 +288,7 @@ export default function SavingsPerformance() {
       align: "right",
       sorter: createNumberSorter("tax_value"),
       showSorterTooltip: false,
+      onHeaderCell: () => ({ style: { backgroundColor: "#f0d0d0" } }),
       render: (value) => (value ? formatMoney(value, 2) : ""),
     },
     {
@@ -279,6 +299,18 @@ export default function SavingsPerformance() {
       align: "right",
       sorter: createNumberSorter("interest_percentage_net"),
       showSorterTooltip: false,
+      onHeaderCell: () => ({ style: { backgroundColor: "#d0e0f0" } }),
+      render: (value) => value ? <Text type={value > 0 ? "success" : value < 0 ? "danger" : undefined}>{formatNumber(value, 2)} %</Text> : "",
+    },
+    {
+      title: <div>Net<br />Yearly %</div>,
+      dataIndex: "yearly_return_net",
+      key: "yearly_return_net",
+      width: "8em",
+      align: "right",
+      sorter: createNumberSorter("yearly_return_net"),
+      showSorterTooltip: false,
+      onHeaderCell: () => ({ style: { backgroundColor: "#d0e0f0" } }),
       render: (value) => value ? <Text type={value > 0 ? "success" : value < 0 ? "danger" : undefined}>{formatNumber(value, 2)} %</Text> : "",
     },
     {
@@ -289,6 +321,7 @@ export default function SavingsPerformance() {
       align: "right",
       sorter: createNumberSorter("interest_value_net"),
       showSorterTooltip: false,
+      onHeaderCell: () => ({ style: { backgroundColor: "#d0e0f0" } }),
       render: (value) => value ? <Text type={value > 0 ? "success" : value < 0 ? "danger" : undefined}>{formatMoney(value, 2)}</Text> : "",
     },
     {
@@ -299,6 +332,7 @@ export default function SavingsPerformance() {
       align: "right",
       sorter: createNumberSorter("total_value_net"),
       showSorterTooltip: false,
+      onHeaderCell: () => ({ style: { backgroundColor: "#d0e0f0" } }),
       render: (value) => (value ? formatMoney(value, 2) : ""),
     },
   ];
@@ -306,6 +340,21 @@ export default function SavingsPerformance() {
   return (
     <div>
       <h1><PercentIcon sx={{ fontSize: 28, verticalAlign: "middle", mr: 1, mb: "2px" }} /> Savings Performance</h1>
+      <div
+        style={{
+          marginBottom: 12,
+          display: "flex",
+          alignItems: "center",
+          gap: 8,
+        }}
+      >
+        <Switch
+          checked={includeVirtual}
+          onChange={setIncludeVirtual}
+          size="small"
+        />
+        <span style={{ fontSize: 13, color: "#888" }}>Include Virtuals</span>
+      </div>
       <EditableTable
         columns={columns}
         apiEndpoints={API_ENDPOINTS}

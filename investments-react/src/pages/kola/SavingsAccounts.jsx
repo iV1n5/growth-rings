@@ -1,9 +1,9 @@
-import React, { useState, useCallback, useEffect } from "react";
+import React, { useState, useCallback, useEffect, useMemo } from "react";
 import { EditableTable } from "../../components/tables";
 import axiosService from "../../helpers/axios";
 import { createStringSorter, createNumberSorter, createDateSorter } from "../../utils";
 import dayjs from "dayjs";
-import { Tag } from "antd";
+import { Tag, Segmented } from "antd";
 import { usePrivacy } from "../../hooks/privacyContext";
 import { useUserFilter } from "../../hooks/userFilterContext";
 import FormatListNumberedIcon from "@mui/icons-material/FormatListNumbered";
@@ -19,6 +19,7 @@ export default function SavingsAccounts() {
   const [data, setData] = useState([]);
   const [platforms, setPlatforms] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [virtualFilter, setVirtualFilter] = useState("all");
   const { formatMoney } = usePrivacy();
   const { effectiveUserIds, users: allUsers, currentUserId } = useUserFilter();
 
@@ -27,7 +28,14 @@ export default function SavingsAccounts() {
 
     try {
       const [accountsRes, platformsRes] = await Promise.all([
-        axiosService.get(API_ENDPOINTS.list, { params: { user_ids: effectiveUserIds.join(",") } }),
+        axiosService.get(API_ENDPOINTS.list, {
+          // Always fetch every row; the All/Real/Virtual filter is applied
+          // client-side below.
+          params: {
+            user_ids: effectiveUserIds.join(","),
+            include_virtual: true,
+          },
+        }),
         axiosService.get("nala/api/trading-platforms/"),
       ]);
       setData(accountsRes.data);
@@ -38,6 +46,12 @@ export default function SavingsAccounts() {
       setLoading(false);
     }
   }, [effectiveUserIds]);
+
+  const filteredData = useMemo(() => {
+    if (virtualFilter === "virtual") return data.filter((r) => r.virtual);
+    if (virtualFilter === "real") return data.filter((r) => !r.virtual);
+    return data;
+  }, [data, virtualFilter]);
 
   useEffect(() => {
     fetchData();
@@ -177,16 +191,25 @@ export default function SavingsAccounts() {
           : <Tag color="default">Completed</Tag>;
       },
     },
+    {
+      title: "Sim.",
+      dataIndex: "virtual",
+      key: "virtual",
+      inputType: "switch",
+      defaultValue: false,
+      required: false,
+      width: "5em",
+      align: "center",
+    },
   ];
 
   return (
     <div>
       <h1><FormatListNumberedIcon sx={{ fontSize: 28, verticalAlign: "middle", mr: 1, mb: "2px" }} /> Saving Accounts</h1>
-      <div style={{ display: "inline-block" }}>
       <EditableTable
         columns={columns}
         apiEndpoints={API_ENDPOINTS}
-        initialData={data}
+        initialData={filteredData}
         onDataChange={setData}
         loading={loading}
         showActions={true}
@@ -197,11 +220,21 @@ export default function SavingsAccounts() {
           canEdit: true,
           canDelete: true,
         }}
+        extraHeaderRight={
+          <Segmented
+            value={virtualFilter}
+            onChange={setVirtualFilter}
+            options={[
+              { label: "All", value: "all" },
+              { label: "Real", value: "real" },
+              { label: "Virtual", value: "virtual" },
+            ]}
+          />
+        }
         pagination={false}
         showSearchBar={true}
         baseParams={{ user_ids: effectiveUserIds.join(",") }}
       />
-      </div>
     </div>
   );
 }
