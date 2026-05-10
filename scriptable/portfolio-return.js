@@ -173,7 +173,7 @@ function drawChart(data, width, height, headline, stale) {
   // horizontal edge where the fill ends.
   const POS_HEX = "#66C464";
   const NEG_HEX = "#e6394a";
-  const PEAK_ALPHA = 0.07;
+  const PEAK_ALPHA = 0.10;
 
   // Y range with a little padding
   let minY = returns.length ? Math.min(...returns) : 0;
