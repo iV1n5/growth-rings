@@ -13,6 +13,8 @@ from nala.viewsets import (
     ETFSectorAllocationViewSet,
     DataQualityLogViewSet,
     WorldEventViewSet,
+    BondViewSet,
+    BondPurchaseViewSet,
 )
 
 router = routers.SimpleRouter()
@@ -34,3 +36,5 @@ router.register(r"etf-country-allocations", ETFCountryAllocationViewSet)
 router.register(r"etf-sector-allocations", ETFSectorAllocationViewSet)
 router.register(r"data-quality-logs", DataQualityLogViewSet)
 router.register(r"world-events", WorldEventViewSet)
+router.register(r"bonds", BondViewSet)
+router.register(r"bond-purchases", BondPurchaseViewSet)

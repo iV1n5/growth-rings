@@ -274,3 +274,99 @@ class WorldEvent(models.Model):
 
     def __str__(self):
         return f"{self.date} - {self.description[:50]}"
+
+
+class Bond(models.Model):
+    """
+    Bond *catalog* entry — pure metadata of the security, shared across users.
+    One row per ISIN. Purchases (per-user, with platform/date/amount) live in
+    BondPurchase.
+    """
+
+    name = models.CharField(max_length=200)
+    isin = models.CharField(max_length=12, unique=True)
+
+    # coupon_rate=0 OR coupon_frequency=0 means zero-coupon bond (BOT, CTZ,
+    # zero-coupon corporate). The cash flow is then just the redemption at
+    # maturity; the gain comes from buying below par.
+    coupon_rate = models.DecimalField(max_digits=6, decimal_places=4)
+    coupon_frequency = models.IntegerField(default=2)
+    issue_date = models.DateField(blank=True, null=True)
+    maturity_date = models.DateField()
+    redemption_price = models.DecimalField(
+        max_digits=8, decimal_places=4, default=Decimal("100")
+    )
+    # 0.125 for BTP / sovereigns on the Italian whitelist, 0.26 for corporate.
+    tax_rate = models.DecimalField(
+        max_digits=5, decimal_places=4, default=Decimal("0.125")
+    )
+
+    class Meta:
+        ordering = ["maturity_date"]
+
+    def __str__(self):
+        return self.name
+
+
+class BondPurchase(models.Model):
+    """
+    Single buy-and-hold purchase of a bond, by a specific user on a specific
+    platform. One row per buy: if you buy the same ISIN twice, two rows.
+
+    `nominal_amount` and `purchase_price` are the canonical fields stored on
+    the row — every formula (coupons, redemption value, total cash paid)
+    derives from these together with the parent Bond's metadata.
+    """
+
+    bond = models.ForeignKey(
+        "Bond", on_delete=models.CASCADE, related_name="purchases"
+    )
+    user = models.ForeignKey("User", on_delete=models.CASCADE, null=True, blank=True)
+    trading_platform = models.ForeignKey("TradingPlatform", on_delete=models.CASCADE)
+
+    purchase_date = models.DateField()
+    purchase_price = models.DecimalField(max_digits=8, decimal_places=4)
+    nominal_amount = models.DecimalField(max_digits=15, decimal_places=2)
+    accrued_interest_paid = models.DecimalField(
+        max_digits=15, decimal_places=2, default=Decimal("0")
+    )
+    commission = models.DecimalField(
+        max_digits=15, decimal_places=2, default=Decimal("0")
+    )
+
+    class Meta:
+        ordering = ["-purchase_date"]
+
+    def __str__(self):
+        return f"{self.bond.name} @ {self.purchase_date}"
+
+    # ---- derived values (no DB columns) ----
+
+    @property
+    def coupon_amount_gross(self):
+        """Single coupon payment, gross. Assumes a regular schedule. Returns 0
+        for zero-coupon bonds (rate or frequency = 0)."""
+        rate = self.bond.coupon_rate
+        freq = self.bond.coupon_frequency
+        if not rate or not freq:
+            return Decimal("0")
+        return (self.nominal_amount * rate / Decimal("100")) / Decimal(freq)
+
+    @property
+    def coupon_amount_net(self):
+        return self.coupon_amount_gross * (Decimal("1") - self.bond.tax_rate)
+
+    @property
+    def cash_paid_clean(self):
+        """Principal paid for the bond itself (excludes accrued and commission)."""
+        return self.nominal_amount * self.purchase_price / Decimal("100")
+
+    @property
+    def total_invested(self):
+        """All cash that left the account at purchase."""
+        return self.cash_paid_clean + self.accrued_interest_paid + self.commission
+
+    @property
+    def redemption_value(self):
+        """Cash returned at maturity (no tax: capital is fully repaid at par)."""
+        return self.nominal_amount * self.bond.redemption_price / Decimal("100")

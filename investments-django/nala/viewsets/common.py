@@ -4,7 +4,7 @@ from django.db.models import Q
 from django.db.models.functions import Cast
 from django.db.models import CharField
 
-from nala.models import TradingPlatform, Stock, SavingsAccount, StockTemplate, Movement, ETFCountryAllocation, ETFSectorAllocation, DataQualityLog, WorldEvent
+from nala.models import TradingPlatform, Stock, SavingsAccount, StockTemplate, Movement, ETFCountryAllocation, ETFSectorAllocation, DataQualityLog, WorldEvent, Bond, BondPurchase
 
 
 class DateSearchFilter(SearchFilter):
@@ -47,6 +47,8 @@ from nala.serializers import (
     ETFSectorAllocationSerializer,
     DataQualityLogSerializer,
     WorldEventSerializer,
+    BondSerializer,
+    BondPurchaseSerializer,
 )
 
 
@@ -157,3 +159,44 @@ class WorldEventViewSet(viewsets.ModelViewSet):
     filter_backends = [DateSearchFilter]
     search_fields = ["description"]
     date_search_fields = ["date"]
+
+
+class BondViewSet(viewsets.ModelViewSet):
+    queryset = Bond.objects.all()
+    serializer_class = BondSerializer
+    filter_backends = [DateSearchFilter]
+    search_fields = ["name", "isin"]
+    date_search_fields = ["issue_date", "maturity_date"]
+
+
+class BondPurchaseViewSet(viewsets.ModelViewSet):
+    queryset = BondPurchase.objects.select_related(
+        "bond", "trading_platform", "user"
+    ).all()
+    serializer_class = BondPurchaseSerializer
+    filter_backends = [DateSearchFilter]
+    search_fields = [
+        "bond__name",
+        "bond__isin",
+        "trading_platform__name",
+        "user__first_name",
+    ]
+    date_search_fields = ["purchase_date", "bond__maturity_date"]
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        raw = self.request.query_params.get("user_ids", "")
+        if raw:
+            try:
+                user_ids = [int(x) for x in raw.split(",") if x.strip()]
+                qs = qs.filter(user_id__in=user_ids)
+            except ValueError:
+                pass
+        raw_platform = self.request.query_params.get("platform_ids", "")
+        if raw_platform:
+            try:
+                platform_ids = [int(x) for x in raw_platform.split(",") if x.strip()]
+                qs = qs.filter(trading_platform_id__in=platform_ids)
+            except ValueError:
+                pass
+        return qs

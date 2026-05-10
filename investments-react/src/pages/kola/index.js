@@ -15,3 +15,5 @@ export { default as PORTFOLIOVALUE } from "./PortfolioValue";
 export { default as SAVINGPLAN } from "./SavingPlan";
 export { default as DATAQUALITYLOG } from "./DataQualityLog";
 export { default as WORLDEVENTS } from "./WorldEvents";
+export { default as BONDS } from "./Bonds";
+export { default as BONDPURCHASES } from "./BondPurchases";

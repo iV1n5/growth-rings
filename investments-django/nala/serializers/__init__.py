@@ -9,4 +9,6 @@ from .common import (
     ETFSectorAllocationSerializer,
     DataQualityLogSerializer,
     WorldEventSerializer,
+    BondSerializer,
+    BondPurchaseSerializer,
 )

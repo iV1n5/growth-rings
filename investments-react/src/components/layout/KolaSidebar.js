@@ -19,6 +19,8 @@ import CategoryIcon from "@mui/icons-material/Category";
 import BugReportIcon from "@mui/icons-material/BugReport";
 import SsidChartIcon from "@mui/icons-material/SsidChart";
 import WarningIcon from "@mui/icons-material/Warning";
+import DescriptionIcon from "@mui/icons-material/Description";
+import ReceiptLongIcon from "@mui/icons-material/ReceiptLong";
 
 const { Sider } = Layout;
 
@@ -98,6 +100,26 @@ const items = [
     ],
   },
   {
+    key: "bonds",
+    icon: <DescriptionIcon />,
+    permission: "",
+    label: "Bonds",
+    children: [
+      {
+        key: "bonds-catalog",
+        icon: <CategoryIcon />,
+        permission: "",
+        label: <Link to="/bonds/">Catalog</Link>,
+      },
+      {
+        key: "bonds-purchases",
+        icon: <ReceiptLongIcon />,
+        permission: "",
+        label: <Link to="/bondpurchases/">Purchases</Link>,
+      },
+    ],
+  },
+  {
     key: "savings",
     icon: <SavingsIcon />,
     permission: "",
@@ -129,20 +151,6 @@ const items = [
     permission: "",
     label: <Link to="/dataqualitylog/">Data Quality Log</Link>,
   },
-  // {
-  //   key: "bonds",
-  //   icon: <DescriptionIcon />,
-  //   permission: "",
-  //   label: "Bonds",
-  //   children: [
-  //     {
-  //       key: "bonds-list",
-  //       icon: <DashboardIcon />,
-  //       permission: "",
-  //       label: <Link to="bonds">All Bonds</Link>,
-  //     },
-  //   ],
-  // },
 ];
 
 function findInNestedArray(array, predicate) {

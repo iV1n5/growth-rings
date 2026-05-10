@@ -9,4 +9,6 @@ from .common import (
     ETFSectorAllocationViewSet,
     DataQualityLogViewSet,
     WorldEventViewSet,
+    BondViewSet,
+    BondPurchaseViewSet,
 )
