@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { Link } from "react-router-dom";
+import React, { useState, useMemo, useEffect } from "react";
+import { Link, useLocation } from "react-router-dom";
 import { Layout, Space, Menu, theme } from "antd";
 import { useAuth } from "../../hooks/authContext";
 import { useMenuSelection } from "../../hooks/menuContext";
@@ -21,6 +21,7 @@ import SsidChartIcon from "@mui/icons-material/SsidChart";
 import WarningIcon from "@mui/icons-material/Warning";
 import DescriptionIcon from "@mui/icons-material/Description";
 import ReceiptLongIcon from "@mui/icons-material/ReceiptLong";
+import LockIcon from "@mui/icons-material/Lock";
 
 const { Sider } = Layout;
 
@@ -101,7 +102,7 @@ const items = [
   },
   {
     key: "bonds",
-    icon: <DescriptionIcon />,
+    icon: <AccountBalanceIcon />,
     permission: "",
     label: "Bonds",
     children: [
@@ -147,7 +148,7 @@ const items = [
   },
   {
     key: "stocks-platforms",
-    icon: <AccountBalanceIcon />,
+    icon: <LockIcon />,
     permission: "",
     label: <Link to="tradingplatforms">Trading Platforms</Link>,
   },
@@ -158,6 +159,32 @@ const items = [
     label: <Link to="/dataqualitylog/">Data Quality Log</Link>,
   },
 ];
+
+// Map current URL → (parent submenu key, selected leaf key) so the menu
+// stays in sync after a browser refresh or any navigation. Reads the `to`
+// prop from each Link label and matches it against location.pathname.
+function normalizePath(p) {
+  return (p || "").replace(/^\/+|\/+$/g, "").toLowerCase();
+}
+
+function findActiveKey(menuItems, pathname) {
+  const target = normalizePath(pathname);
+  for (const item of menuItems) {
+    const to = item.label?.props?.to;
+    if (to && normalizePath(to) === target) {
+      return { selected: item.key, parent: null };
+    }
+    if (item.children) {
+      for (const child of item.children) {
+        const childTo = child.label?.props?.to;
+        if (childTo && normalizePath(childTo) === target) {
+          return { selected: child.key, parent: item.key };
+        }
+      }
+    }
+  }
+  return { selected: null, parent: null };
+}
 
 function findInNestedArray(array, predicate) {
   // look directly into the array
@@ -181,12 +208,27 @@ function findInNestedArray(array, predicate) {
 const KolaSidebar = () => {
   const auth = useAuth();
   const { setMenuSelection } = useMenuSelection();
+  const location = useLocation();
 
   const {
     token: { colorBgContainer },
   } = theme.useToken();
 
-  const [openKeys, setOpenKeys] = useState(["sub1"]);
+  const { selected, parent } = useMemo(
+    () => findActiveKey(items, location.pathname),
+    [location.pathname],
+  );
+
+  const [openKeys, setOpenKeys] = useState(parent ? [parent] : []);
+
+  // After navigation (incl. browser refresh) auto-open the submenu that
+  // contains the current page. The user can still close it manually via
+  // onOpenChange afterwards.
+  useEffect(() => {
+    if (parent) {
+      setOpenKeys((prev) => (prev.includes(parent) ? prev : [parent]));
+    }
+  }, [parent]);
 
   const updateMenuContext = ({ key }) => {
     const menuItem = findInNestedArray(
@@ -273,6 +315,7 @@ const KolaSidebar = () => {
         <Menu
           mode="inline"
           openKeys={openKeys}
+          selectedKeys={selected ? [selected] : []}
           onOpenChange={onOpenChange}
           onSelect={updateMenuContext}
           style={{
