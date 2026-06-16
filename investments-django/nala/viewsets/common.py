@@ -77,6 +77,11 @@ class SavingsAccountViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         qs = super().get_queryset()
+        # List-scoping filters only — see BondPurchaseViewSet: applying the
+        # virtual filter to detail ops would 404 a virtual account on
+        # delete/edit, since the frontend's DELETE/PATCH carry no query params.
+        if self.action != "list":
+            return qs
         raw = self.request.query_params.get("user_ids", "")
         if raw:
             try:
@@ -191,6 +196,12 @@ class BondPurchaseViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         qs = super().get_queryset()
+        # These are list-scoping filters only. Applying them to detail
+        # operations (retrieve/update/destroy) would 404 any row the filter
+        # excludes — e.g. a virtual purchase deleted without include_virtual,
+        # since the frontend's DELETE/PATCH carry no query params.
+        if self.action != "list":
+            return qs
         raw = self.request.query_params.get("user_ids", "")
         if raw:
             try:
