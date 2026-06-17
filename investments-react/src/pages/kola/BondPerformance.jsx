@@ -7,12 +7,13 @@ import {
   createDateSorter,
 } from "../../utils";
 import dayjs from "dayjs";
-import { Progress, Tooltip, Typography, Switch } from "antd";
+import { Progress, Tooltip, Typography, Switch, Modal } from "antd";
 import { usePrivacy } from "../../hooks/privacyContext";
 import { useUserFilter } from "../../hooks/userFilterContext";
 import PercentIcon from "@mui/icons-material/Percent";
+import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 
-const { Text } = Typography;
+const { Text, Title, Paragraph } = Typography;
 
 const API_ENDPOINTS = {
   list: "nala/api/bond-performance/",
@@ -42,10 +43,121 @@ const formatEuro = (formatMoney, value, decimals = 2) => {
   return "€ " + formatMoney(value, decimals, "").trim();
 };
 
+// Field reference shown in the info modal. Keep this in sync with the columns
+// below.
+const FIELD_DOCS = [
+  {
+    group: "Purchase — what you put in (grey)",
+    fields: [
+      {
+        name: "Invested",
+        formula: "nominal × purchase price ÷ 100",
+        desc: "The clean price paid for the bond itself — the cash you hand the bank, before accrued interest and fees.",
+      },
+      {
+        name: "Nominal",
+        formula: "face value held",
+        desc: "The face (par) value. Coupons and the final redemption are always computed on this, never on what you paid.",
+      },
+      {
+        name: "Premium €",
+        formula: "Invested − Nominal",
+        desc: "Premium (red) or discount (green) paid versus par. A premium is a capital loss at maturity, since the bond is redeemed at par (100).",
+      },
+      {
+        name: "Accrued Tax Credit €",
+        formula: "Accrued × Tax %",
+        desc: "The tax rebate the accrued buys: the accrued you pay lowers the taxable coupon base, so the tax rate of it comes back (Italian “storno tassazione rateo”). Shown green.",
+      },
+      {
+        name: "Accrued €",
+        formula: "nominal × coupon rate × (days since last coupon ÷ days in period)",
+        desc: "Interest accrued since the last coupon, reimbursed to the seller at purchase. You get it back in full inside the next coupon, so it nets out — it is not a real cost.",
+      },
+      {
+        name: "Cost Base €",
+        formula: "Invested + Accrued − Accrued Tax Credit",
+        desc: "The net cash actually withdrawn at purchase (the Italian “controvalore di regolamento”). Every net % is measured against this.",
+      },
+    ],
+  },
+  {
+    group: "Gross — coupon income on nominal (green)",
+    fields: [
+      {
+        name: "Gross Yearly %",
+        formula: "the bond’s coupon rate",
+        desc: "The annual coupon rate of the bond.",
+      },
+      {
+        name: "Gross Interest %",
+        formula: "Gross Interest € ÷ Nominal",
+        desc: "Total coupon income over the remaining life as a share of nominal. Cumulative, not annualized.",
+      },
+      {
+        name: "Gross Interest €",
+        formula: "Nominal × coupon rate × remaining coupons",
+        desc: "Sum of all future gross coupons until maturity.",
+      },
+      {
+        name: "Gross €",
+        formula: "Nominal + Gross Interest €",
+        desc: "Par value plus all coupon income — the gross amount before any cost.",
+      },
+    ],
+  },
+  {
+    group: "Costs",
+    fields: [
+      {
+        name: "Fees €",
+        formula: "trading commission",
+        desc: "Broker commission paid on the purchase.",
+      },
+      {
+        name: "Tax %",
+        formula: "coupon tax rate",
+        desc: "12,5% for sovereign / whitelist bonds, 26% for corporate.",
+      },
+      {
+        name: "Tax €",
+        formula: "Gross Interest € × Tax %",
+        desc: "Gross tax on all coupons. The tax you actually pay is this minus the Accrued Tax Credit.",
+      },
+    ],
+  },
+  {
+    group: "Net — result, measured vs Cost Base (blue)",
+    fields: [
+      {
+        name: "Net Yearly %",
+        formula: "(1 + Net Interest € ÷ Cost Base) ^ (1 ÷ years) − 1",
+        desc: "Annualized (CAGR) net return over the holding period, assuming coupons are not reinvested.",
+      },
+      {
+        name: "Net Interest %",
+        formula: "Net Interest € ÷ Cost Base",
+        desc: "Total net return over the whole life, relative to the cash you put in.",
+      },
+      {
+        name: "Net Interest €",
+        formula: "Net € − Cost Base",
+        desc: "The net profit at maturity. Equivalently: coupons − tax + credit − premium − fees (the accrued nets out). Matches the calculator’s total cash-flow balance (Saldo).",
+      },
+      {
+        name: "Net €",
+        formula: "Nominal + Gross Interest € − Tax € − Fees",
+        desc: "The final value: the Cost Base grown by the net profit (= Cost Base + Net Interest €).",
+      },
+    ],
+  },
+];
+
 export default function BondPerformance() {
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(false);
   const [includeVirtual, setIncludeVirtual] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false);
   const { formatMoney } = usePrivacy();
   const { effectiveUserIds } = useUserFilter();
 
@@ -79,14 +191,20 @@ export default function BondPerformance() {
       (acc, r) => ({
         amount: acc.amount + (r.amount || 0),
         cash_paid_clean: acc.cash_paid_clean + (r.cash_paid_clean || 0),
+        nominal_amount: acc.nominal_amount + (r.nominal_amount || 0),
         accrued_interest_paid:
           acc.accrued_interest_paid + (r.accrued_interest_paid || 0),
+        accrued_tax_credit:
+          acc.accrued_tax_credit + (r.accrued_tax_credit || 0),
         commission: acc.commission + (r.commission || 0),
-        interest_value_gross:
-          acc.interest_value_gross + (r.interest_value_gross || 0),
-        total_value_gross:
-          acc.total_value_gross + (r.total_value_gross || 0),
-        tax_value: acc.tax_value + (r.tax_value || 0),
+        gross_interest_euro:
+          acc.gross_interest_euro + (r.gross_interest_euro || 0),
+        gross_value: acc.gross_value + (r.gross_value || 0),
+        market_value_delta:
+          acc.market_value_delta + (r.market_value_delta || 0),
+        tax_interest_gross:
+          acc.tax_interest_gross + (r.tax_interest_gross || 0),
+        net_cost_base: acc.net_cost_base + (r.net_cost_base || 0),
         interest_value_net:
           acc.interest_value_net + (r.interest_value_net || 0),
         total_value_net: acc.total_value_net + (r.total_value_net || 0),
@@ -94,22 +212,28 @@ export default function BondPerformance() {
       {
         amount: 0,
         cash_paid_clean: 0,
+        nominal_amount: 0,
         accrued_interest_paid: 0,
+        accrued_tax_credit: 0,
         commission: 0,
-        interest_value_gross: 0,
-        total_value_gross: 0,
-        tax_value: 0,
+        gross_interest_euro: 0,
+        gross_value: 0,
+        market_value_delta: 0,
+        tax_interest_gross: 0,
+        net_cost_base: 0,
         interest_value_net: 0,
         total_value_net: 0,
       },
     );
 
     const avgPctGross =
-      totals.amount > 0
-        ? (totals.interest_value_gross / totals.amount) * 100
+      totals.nominal_amount > 0
+        ? (totals.gross_interest_euro / totals.nominal_amount) * 100
         : 0;
     const avgPctNet =
-      totals.amount > 0 ? (totals.interest_value_net / totals.amount) * 100 : 0;
+      totals.net_cost_base > 0
+        ? (totals.interest_value_net / totals.net_cost_base) * 100
+        : 0;
 
     const colorize = (v) =>
       v > 0 ? "success" : v < 0 ? "danger" : undefined;
@@ -117,22 +241,46 @@ export default function BondPerformance() {
     return {
       amount: formatEuro(formatMoney, totals.amount),
       cash_paid_clean: formatEuro(formatMoney, totals.cash_paid_clean),
-      interest_value_gross: (
-        <Text type={colorize(totals.interest_value_gross)}>
-          {formatEuro(formatMoney, totals.interest_value_gross)}
+      nominal_amount: formatEuro(formatMoney, totals.nominal_amount),
+      gross_interest_euro: (
+        <Text type={colorize(totals.gross_interest_euro)}>
+          {formatEuro(formatMoney, totals.gross_interest_euro)}
         </Text>
       ),
-      total_value_gross: formatEuro(formatMoney, totals.total_value_gross),
-      accrued_interest_paid: formatEuro(formatMoney, totals.accrued_interest_paid),
+      gross_value: formatEuro(formatMoney, totals.gross_value),
+      market_value_delta: (
+        <Text
+          type={
+            totals.market_value_delta > 0
+              ? "danger"
+              : totals.market_value_delta < 0
+                ? "success"
+                : undefined
+          }
+        >
+          {formatEuro(formatMoney, totals.market_value_delta)}
+        </Text>
+      ),
+      accrued_tax_credit: (
+        <Text type="success">
+          {formatEuro(formatMoney, totals.accrued_tax_credit)}
+        </Text>
+      ),
+      accrued_interest_paid: (
+        <Text type="danger">
+          {formatEuro(formatMoney, totals.accrued_interest_paid)}
+        </Text>
+      ),
       commission: formatEuro(formatMoney, totals.commission),
-      tax_value: formatEuro(formatMoney, totals.tax_value),
+      tax_interest_gross: formatEuro(formatMoney, totals.tax_interest_gross),
+      net_cost_base: formatEuro(formatMoney, totals.net_cost_base),
       interest_value_net: (
         <Text type={colorize(totals.interest_value_net)}>
           {formatEuro(formatMoney, totals.interest_value_net)}
         </Text>
       ),
       total_value_net: formatEuro(formatMoney, totals.total_value_net),
-      interest_percentage_gross: (
+      gross_interest_pct: (
         <Text type={colorize(avgPctGross)}>
           {formatNumber(avgPctGross, 2)} %
         </Text>
@@ -151,12 +299,16 @@ export default function BondPerformance() {
         label: "Total",
         columns: [
           "cash_paid_clean",
-          "interest_percentage_gross",
-          "interest_value_gross",
-          "total_value_gross",
+          "nominal_amount",
+          "market_value_delta",
+          "accrued_tax_credit",
           "accrued_interest_paid",
+          "net_cost_base",
+          "gross_interest_pct",
+          "gross_interest_euro",
+          "gross_value",
           "commission",
-          "tax_value",
+          "tax_interest_gross",
           "interest_percentage_net",
           "interest_value_net",
           "total_value_net",
@@ -257,6 +409,41 @@ export default function BondPerformance() {
       align: "right",
       sorter: createNumberSorter("cash_paid_clean"),
       showSorterTooltip: false,
+      onHeaderCell: () => ({ style: { backgroundColor: "#ececec" } }),
+      render: (v) => formatEuro(formatMoney, v),
+    },
+    {
+      title: (
+        <div>
+          Premium
+          <br />€
+        </div>
+      ),
+      dataIndex: "market_value_delta",
+      key: "market_value_delta",
+      width: "8em",
+      align: "right",
+      sorter: createNumberSorter("market_value_delta"),
+      showSorterTooltip: false,
+      onHeaderCell: () => ({ style: { backgroundColor: "#ececec" } }),
+      render: (v) =>
+        v != null ? (
+          <Text type={v > 0 ? "danger" : v < 0 ? "success" : undefined}>
+            {formatEuro(formatMoney, v)}
+          </Text>
+        ) : (
+          ""
+        ),
+    },
+    {
+      title: "Nominal",
+      dataIndex: "nominal_amount",
+      key: "nominal_amount",
+      width: "9em",
+      align: "right",
+      sorter: createNumberSorter("nominal_amount"),
+      showSorterTooltip: false,
+      onHeaderCell: () => ({ style: { backgroundColor: "#ececec" } }),
       render: (v) => formatEuro(formatMoney, v),
     },
     // {
@@ -275,16 +462,76 @@ export default function BondPerformance() {
     {
       title: (
         <div>
+          Accrued
+          <br />€
+        </div>
+      ),
+      dataIndex: "accrued_interest_paid",
+      key: "accrued_interest_paid",
+      width: "8em",
+      align: "right",
+      sorter: createNumberSorter("accrued_interest_paid"),
+      showSorterTooltip: false,
+      onHeaderCell: () => ({ style: { backgroundColor: "#ececec" } }),
+      render: (v) =>
+        v != null ? (
+          <Text type="danger">{formatEuro(formatMoney, v)}</Text>
+        ) : (
+          ""
+        ),
+    },
+    {
+      title: (
+        <div>
+          Accrued
+          <br />
+          Tax Credit €
+        </div>
+      ),
+      dataIndex: "accrued_tax_credit",
+      key: "accrued_tax_credit",
+      width: "9em",
+      align: "right",
+      sorter: createNumberSorter("accrued_tax_credit"),
+      showSorterTooltip: false,
+      onHeaderCell: () => ({ style: { backgroundColor: "#ececec" } }),
+      render: (v) =>
+        v != null ? (
+          <Text type="success">{formatEuro(formatMoney, v)}</Text>
+        ) : (
+          ""
+        ),
+    },
+    {
+      title: (
+        <div>
+          Cost
+          <br />
+          Base €
+        </div>
+      ),
+      dataIndex: "net_cost_base",
+      key: "net_cost_base",
+      width: "9em",
+      align: "right",
+      sorter: createNumberSorter("net_cost_base"),
+      showSorterTooltip: false,
+      onHeaderCell: () => ({ style: { backgroundColor: "#ececec" } }),
+      render: (v) => formatEuro(formatMoney, v),
+    },
+    {
+      title: (
+        <div>
           Gross
           <br />
           Yearly %
         </div>
       ),
-      dataIndex: "yearly_return_gross",
-      key: "yearly_return_gross",
+      dataIndex: "yearly_interest_percentage",
+      key: "yearly_interest_percentage",
       width: "8em",
       align: "right",
-      sorter: createNumberSorter("yearly_return_gross"),
+      sorter: createNumberSorter("yearly_interest_percentage"),
       showSorterTooltip: false,
       onHeaderCell: () => ({ style: { backgroundColor: "#d9f0d0" } }),
       render: (v) =>
@@ -304,11 +551,11 @@ export default function BondPerformance() {
           Interest %
         </div>
       ),
-      dataIndex: "interest_percentage_gross",
-      key: "interest_percentage_gross",
+      dataIndex: "gross_interest_pct",
+      key: "gross_interest_pct",
       width: "8em",
       align: "right",
-      sorter: createNumberSorter("interest_percentage_gross"),
+      sorter: createNumberSorter("gross_interest_pct"),
       showSorterTooltip: false,
       onHeaderCell: () => ({ style: { backgroundColor: "#d9f0d0" } }),
       render: (v) =>
@@ -328,11 +575,11 @@ export default function BondPerformance() {
           Interest €
         </div>
       ),
-      dataIndex: "interest_value_gross",
-      key: "interest_value_gross",
+      dataIndex: "gross_interest_euro",
+      key: "gross_interest_euro",
       width: "9em",
       align: "right",
-      sorter: createNumberSorter("interest_value_gross"),
+      sorter: createNumberSorter("gross_interest_euro"),
       showSorterTooltip: false,
       onHeaderCell: () => ({ style: { backgroundColor: "#d9f0d0" } }),
       render: (v) =>
@@ -352,29 +599,13 @@ export default function BondPerformance() {
           €
         </div>
       ),
-      dataIndex: "total_value_gross",
-      key: "total_value_gross",
+      dataIndex: "gross_value",
+      key: "gross_value",
       width: "9em",
       align: "right",
-      sorter: createNumberSorter("total_value_gross"),
+      sorter: createNumberSorter("gross_value"),
       showSorterTooltip: false,
       onHeaderCell: () => ({ style: { backgroundColor: "#d9f0d0" } }),
-      render: (v) => formatEuro(formatMoney, v),
-    },
-    {
-      title: (
-        <div>
-          Accrued
-          <br />€
-        </div>
-      ),
-      dataIndex: "accrued_interest_paid",
-      key: "accrued_interest_paid",
-      width: "8em",
-      align: "right",
-      sorter: createNumberSorter("accrued_interest_paid"),
-      showSorterTooltip: false,
-      onHeaderCell: () => ({ style: { backgroundColor: "#f0d0d0" } }),
       render: (v) => formatEuro(formatMoney, v),
     },
     {
@@ -416,11 +647,11 @@ export default function BondPerformance() {
           <br />€
         </div>
       ),
-      dataIndex: "tax_value",
-      key: "tax_value",
+      dataIndex: "tax_interest_gross",
+      key: "tax_interest_gross",
       width: "8em",
       align: "right",
-      sorter: createNumberSorter("tax_value"),
+      sorter: createNumberSorter("tax_interest_gross"),
       showSorterTooltip: false,
       onHeaderCell: () => ({ style: { backgroundColor: "#f0d0d0" } }),
       render: (v) => formatEuro(formatMoney, v),
@@ -541,7 +772,52 @@ export default function BondPerformance() {
           size="small"
         />
         <span style={{ fontSize: 13, color: "#888" }}>Include Virtuals</span>
+        <Tooltip title="How these numbers are calculated">
+          <InfoOutlinedIcon
+            onClick={() => setInfoOpen(true)}
+            sx={{
+              fontSize: 18,
+              color: "#888",
+              cursor: "pointer",
+              ml: 0.5,
+            }}
+          />
+        </Tooltip>
       </div>
+      <Modal
+        title="How these numbers are calculated"
+        open={infoOpen}
+        onCancel={() => setInfoOpen(false)}
+        footer={null}
+        width={780}
+      >
+        <Paragraph type="secondary" style={{ marginTop: 0 }}>
+          All figures are buy-and-hold projections to maturity (matured
+          purchases are hidden).
+        </Paragraph>
+        <Paragraph>
+          <Text strong>Read it left to right:</Text> the grey purchase columns
+          build up to the <Text strong>Cost Base</Text> (the cash the bank
+          withdrew), then the green columns show gross coupon income, then the
+          costs, then the net result — which is always measured back against the
+          Cost Base. The accrued and its credit live <Text italic>inside</Text>{" "}
+          the Cost Base, so don't add them again to reach Net €.
+        </Paragraph>
+        {FIELD_DOCS.map((g) => (
+          <div key={g.group} style={{ marginBottom: 4 }}>
+            <Title level={5} style={{ marginBottom: 8 }}>
+              {g.group}
+            </Title>
+            {g.fields.map((f) => (
+              <div key={f.name} style={{ marginBottom: 12 }}>
+                <Text strong>{f.name}</Text>
+                <Text type="secondary"> = {f.formula}</Text>
+                <div style={{ fontSize: 13 }}>{f.desc}</div>
+              </div>
+            ))}
+          </div>
+        ))}
+      </Modal>
       <EditableTable
         columns={columns}
         apiEndpoints={API_ENDPOINTS}

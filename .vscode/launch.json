@@ -202,5 +202,16 @@
       "console": "integratedTerminal",
       "skipFiles": ["<node_internals>/**"]
     },
+  ],
+  "compounds": [
+    {
+      "name": "Investments (all)",
+      "stopAll": true,
+      "configurations": [
+        "Python: Django Runserver",
+        // "Huey (auto-reload)",
+        "React: Frontend"
+      ]
+    }
   ]
 }

@@ -517,13 +517,31 @@ class BondPerformanceView(APIView):
             tax_on_capital = max(Decimal("0"), pure_capital_gain) * tax_rate
             tax_value = tax_on_coupons + tax_on_disaggio + tax_on_capital
 
+            # Display decomposition of the coupon tax:
+            #   tax_interest_gross = tax on all income/gains BEFORE the accrued
+            #                        offset (every coupon taxed in full)
+            #   accrued_tax_credit = the rebate the accrued buys by lowering
+            #                        the taxable base (Italian "storno
+            #                        tassazione rateo")
+            # By construction tax_value == tax_interest_gross − accrued_tax_credit.
+            gross_coupon_tax = coupons_gross * tax_rate
+            accrued_tax_credit = gross_coupon_tax - tax_on_coupons
+            tax_interest_gross = gross_coupon_tax + tax_on_disaggio + tax_on_capital
+
             # Net cash profit at maturity (vs. total_invested).
             interest_value_gross = (
                 coupons_gross + redemption_value - total_invested
             )
             interest_value_net = interest_value_gross - tax_value
             total_value_gross = total_invested + interest_value_gross
-            total_value_net = total_invested + interest_value_net
+
+            # Net measures use the cash actually withdrawn at purchase, net of
+            # the accrued tax rebate: invested + accrued − credit (the Italian
+            # "controvalore di regolamento"). Net € (final value) is that base
+            # grown by the net profit — identically nominal + coupons − gross
+            # tax − fee.
+            net_cost_base = cash_paid_clean + accrued - accrued_tax_credit
+            total_value_net = net_cost_base + interest_value_net
 
             interest_pct_gross = (
                 (interest_value_gross / total_invested * 100)
@@ -531,8 +549,8 @@ class BondPerformanceView(APIView):
                 else Decimal("0")
             )
             interest_pct_net = (
-                (interest_value_net / total_invested * 100)
-                if total_invested > 0
+                (interest_value_net / net_cost_base * 100)
+                if net_cost_base > 0
                 else Decimal("0")
             )
 
@@ -547,13 +565,25 @@ class BondPerformanceView(APIView):
             years = total_days / 365.25 if total_days > 0 else 0.0
             yearly_return_gross = 0.0
             yearly_return_net = 0.0
-            if years > 0 and total_invested > 0:
+            if years > 0 and total_invested > 0 and net_cost_base > 0:
                 ratio_g = 1 + float(interest_value_gross) / float(total_invested)
-                ratio_n = 1 + float(interest_value_net) / float(total_invested)
+                ratio_n = 1 + float(interest_value_net) / float(net_cost_base)
                 if ratio_g > 0:
                     yearly_return_gross = (ratio_g ** (1 / years) - 1) * 100
                 if ratio_n > 0:
                     yearly_return_net = (ratio_n ** (1 / years) - 1) * 100
+
+            # User-facing gross block: pure coupon income (nominal × rate ×
+            # periods), par value plus that income, the coupon yield over
+            # nominal, and the premium/discount paid vs. par at purchase.
+            gross_interest_euro = coupons_gross
+            gross_value = p.nominal_amount + gross_interest_euro
+            gross_interest_pct = (
+                (gross_interest_euro / p.nominal_amount * 100)
+                if p.nominal_amount > 0
+                else Decimal("0")
+            )
+            market_value_delta = cash_paid_clean - p.nominal_amount
 
             results.append(
                 {
@@ -568,6 +598,7 @@ class BondPerformanceView(APIView):
                     "duration_display": duration_display,
                     "progress_percentage": progress,
                     "amount": float(total_invested),
+                    "nominal_amount": float(p.nominal_amount),
                     "cash_paid_clean": float(cash_paid_clean),
                     "accrued_interest_paid": float(accrued),
                     "commission": float(commission),
@@ -579,13 +610,20 @@ class BondPerformanceView(APIView):
                     "yearly_return_net": yearly_return_net,
                     "interest_value_gross": float(interest_value_gross),
                     "total_value_gross": float(total_value_gross),
+                    "gross_interest_euro": float(gross_interest_euro),
+                    "gross_value": float(gross_value),
+                    "gross_interest_pct": float(gross_interest_pct),
+                    "market_value_delta": float(market_value_delta),
                     "tax_percentage": float(tax_rate * 100),
                     "tax_value": float(tax_value),
+                    "tax_interest_gross": float(tax_interest_gross),
+                    "accrued_tax_credit": float(accrued_tax_credit),
                     "tax_on_coupons": float(tax_on_coupons),
                     "tax_on_disaggio": float(tax_on_disaggio),
                     "tax_on_capital_gain": float(tax_on_capital),
                     "buyer_disaggio": float(buyer_disaggio),
                     "pure_capital_gain": float(pure_capital_gain),
+                    "net_cost_base": float(net_cost_base),
                     "interest_percentage_net": float(interest_pct_net),
                     "interest_value_net": float(interest_value_net),
                     "total_value_net": float(total_value_net),
