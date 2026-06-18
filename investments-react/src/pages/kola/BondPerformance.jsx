@@ -509,9 +509,9 @@ export default function BondPerformance() {
     {
       title: (
         <div>
-          Cost
+          Cost Base
           <br />
-          Base €
+          €
         </div>
       ),
       dataIndex: "net_cost_base",
