@@ -48,6 +48,7 @@ const formatEuro = (formatMoney, value, decimals = 2) => {
 const FIELD_DOCS = [
   {
     group: "Purchase — what you put in (grey)",
+    color: "#595959",
     fields: [
       {
         name: "Invested",
@@ -65,14 +66,14 @@ const FIELD_DOCS = [
         desc: "Premium (red) or discount (green) paid versus par. A premium is a capital loss at maturity, since the bond is redeemed at par (100).",
       },
       {
-        name: "Accrued Tax Credit €",
-        formula: "Accrued × Tax %",
-        desc: "The tax rebate the accrued buys: the accrued you pay lowers the taxable coupon base, so the tax rate of it comes back (Italian “storno tassazione rateo”). Shown green.",
-      },
-      {
         name: "Accrued €",
         formula: "nominal × coupon rate × (days since last coupon ÷ days in period)",
         desc: "Interest accrued since the last coupon, reimbursed to the seller at purchase. You get it back in full inside the next coupon, so it nets out — it is not a real cost.",
+      },
+      {
+        name: "Accrued Tax Credit €",
+        formula: "Accrued × Tax %",
+        desc: "The tax rebate the accrued buys: the accrued you pay lowers the taxable coupon base, so the tax rate of it comes back (Italian “storno tassazione rateo”). Shown green.",
       },
       {
         name: "Cost Base €",
@@ -82,7 +83,8 @@ const FIELD_DOCS = [
     ],
   },
   {
-    group: "Gross — coupon income on nominal (green)",
+    group: "Gross — coupon income on nominal",
+    color: "#389e0d",
     fields: [
       {
         name: "Gross Yearly %",
@@ -108,6 +110,7 @@ const FIELD_DOCS = [
   },
   {
     group: "Costs",
+    color: "#cf1322",
     fields: [
       {
         name: "Fees €",
@@ -127,7 +130,8 @@ const FIELD_DOCS = [
     ],
   },
   {
-    group: "Net — result, measured vs Cost Base (blue)",
+    group: "Net — result, measured vs Cost Base",
+    color: "#1677ff",
     fields: [
       {
         name: "Net Yearly %",
@@ -805,7 +809,7 @@ export default function BondPerformance() {
         </Paragraph>
         {FIELD_DOCS.map((g) => (
           <div key={g.group} style={{ marginBottom: 4 }}>
-            <Title level={5} style={{ marginBottom: 8 }}>
+            <Title level={5} style={{ marginBottom: 8, color: g.color }}>
               {g.group}
             </Title>
             {g.fields.map((f) => (
