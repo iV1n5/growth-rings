@@ -458,22 +458,9 @@ class BondPerformanceView(APIView):
             redemption_value = p.redemption_value
             capital_gain = redemption_value - cash_paid_clean
 
-            # Reconstruct future coupon schedule by walking back from
-            # maturity_date in steps of (12/freq) months until before the
-            # purchase_date. Zero-coupon bonds (rate=0 or freq=0) yield 0
-            # coupons.
-            if bond.coupon_rate == 0 or bond.coupon_frequency == 0:
-                coupons_remaining = 0
-                coupons_gross = Decimal("0")
-            else:
-                months_per_coupon = 12 // bond.coupon_frequency
-                coupon_dates = []
-                cursor = end
-                while cursor > start:
-                    coupon_dates.append(cursor)
-                    cursor = cursor - relativedelta(months=months_per_coupon)
-                coupons_remaining = len(coupon_dates)
-                coupons_gross = p.coupon_amount_gross * coupons_remaining
+            # Future coupon projection (handles fixed, zero, and step-up bonds)
+            # — single source of truth on the model.
+            coupons_remaining, coupons_gross = p.remaining_coupons()
 
             tax_rate = bond.tax_rate
             # Italian fiscal model: accrued offsets the first coupon's
@@ -865,16 +852,9 @@ class PortfolioView(APIView):
             redemption_value = p.redemption_value
             capital_gain = redemption_value - cash_paid_clean
 
-            if bond.coupon_rate == 0 or bond.coupon_frequency == 0:
-                coupons_gross = Decimal("0")
-            else:
-                months_per_coupon = 12 // bond.coupon_frequency
-                coupon_dates = []
-                cursor = end
-                while cursor > start:
-                    coupon_dates.append(cursor)
-                    cursor = cursor - relativedelta(months=months_per_coupon)
-                coupons_gross = p.coupon_amount_gross * len(coupon_dates)
+            # Future coupon projection (handles fixed, zero, and step-up bonds)
+            # — single source of truth on the model.
+            _, coupons_gross = p.remaining_coupons()
 
             tax_rate = bond.tax_rate
             taxable_coupons = max(Decimal("0"), coupons_gross - accrued)

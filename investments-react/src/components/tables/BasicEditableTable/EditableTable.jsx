@@ -355,14 +355,18 @@ const EditableTable = ({
     ],
   );
   useEffect(() => {
-    if (initialData.length > 0) {
-      setDataWithTransform(
-        initialData.map((item) => ({ ...item, key: item.id })),
-      );
-    } else {
-      // Clear the table when no data is available
-      setDataWithTransform([]);
-    }
+    // Re-sync the table from initialData, but keep any in-progress "add" row
+    // (key === -1) that lives only in internal state. Without this, a parent
+    // re-render (which re-creates the columns prop and thus this effect's
+    // identity-unstable deps) would wipe the unsaved new row.
+    const synced =
+      initialData.length > 0
+        ? initialData.map((item) => ({ ...item, key: item.id }))
+        : [];
+    setDataWithTransform((current) => {
+      const pendingNew = (current || []).filter((row) => row.key === -1);
+      return [...pendingNew, ...synced];
+    });
   }, [initialData, setDataWithTransform]);
 
   const handleAddClick = () => {
@@ -473,7 +477,9 @@ const EditableTable = ({
         const isSwitch = col.inputType === "switch";
         return {
           ...col,
-          width: col.width || col.sorter ? "4em" : "2.5em",
+          // Honour an explicit width; otherwise default by whether the column
+          // is sortable (sort arrow needs a little more room).
+          width: col.width || (col.sorter ? "4em" : "2.5em"),
           align: col.align || "center",
           title: col.title.props?.className ? (
             col.title
@@ -543,10 +549,18 @@ const EditableTable = ({
         return {
           ...column, // Preserve ALL column properties including sorter, showSorterTooltip, etc.
           onCell: (record) => {
-            // Calculate if this cell should be disabled
+            // Calculate if this cell should be disabled. While the row is being
+            // edited, evaluate a function-style `disabled` against the live form
+            // values (merged over the saved record) so a column can react to
+            // another field being toggled mid-edit; outside edit mode use the
+            // saved record.
+            const disabledRecord =
+              typeof column.disabled === "function" && isEditing(record)
+                ? { ...record, ...form.getFieldsValue() }
+                : record;
             const isDisabled =
               typeof column.disabled === "function"
-                ? column.disabled(record)
+                ? column.disabled(disabledRecord)
                 : column.disabled;
 
             return {
@@ -567,6 +581,7 @@ const EditableTable = ({
               shouldFocus:
                 column.dataIndex === (clickedDataIndex || focusIndex),
               disabled: isDisabled || permissions.canEdit === false,
+              plainDisabled: column.plainDisabled,
               required: column.required,
               save: save,
             };

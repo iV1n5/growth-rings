@@ -19,6 +19,7 @@ const EditableCell = ({
   form,
   shouldFocus = false,
   disabled = false,
+  plainDisabled = false,
   save,
   ...restProps
 }) => {
@@ -111,8 +112,11 @@ const EditableCell = ({
         }
         style={{
           ...restProps.style,
-          backgroundColor: disabled ? "#f5f5f5" : undefined,
-          cursor: disabled ? "not-allowed" : undefined,
+          // `plainDisabled` columns stay disabled (render their content, not an
+          // input) but keep the normal row background — used by cells that show
+          // a control of their own (e.g. the step-up Coupon → calendar button).
+          backgroundColor: disabled && !plainDisabled ? "#f5f5f5" : undefined,
+          cursor: disabled && !plainDisabled ? "not-allowed" : undefined,
         }}
       >
         {children}
@@ -136,6 +140,9 @@ const EditableCell = ({
         options={options}
         suffix={columnConfig?.suffix}
         prefix={columnConfig?.prefix}
+        checkedChildren={columnConfig?.checkedChildren}
+        unCheckedChildren={columnConfig?.unCheckedChildren}
+        size={columnConfig?.size}
         isModal={false}
         onFieldChange={wrappedOnFieldChange} // Pass the onFieldChange from column config
         record={record} // Pass the record

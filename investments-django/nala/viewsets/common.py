@@ -173,7 +173,7 @@ class WorldEventViewSet(viewsets.ModelViewSet):
 
 
 class BondViewSet(viewsets.ModelViewSet):
-    queryset = Bond.objects.all()
+    queryset = Bond.objects.prefetch_related("coupon_steps").all()
     serializer_class = BondSerializer
     filter_backends = [DateSearchFilter]
     search_fields = ["name", "isin"]

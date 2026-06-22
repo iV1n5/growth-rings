@@ -10,5 +10,6 @@ from .common import (
     DataQualityLogSerializer,
     WorldEventSerializer,
     BondSerializer,
+    BondCouponStepSerializer,
     BondPurchaseSerializer,
 )

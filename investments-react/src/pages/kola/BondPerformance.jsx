@@ -89,7 +89,7 @@ const FIELD_DOCS = [
       {
         name: "Gross Yearly %",
         formula: "the bond’s coupon rate",
-        desc: "The annual coupon rate of the bond.",
+        desc: "The annual coupon rate of the bond. For step-up bonds this is the current step's rate.",
       },
       {
         name: "Gross Interest %",
@@ -98,8 +98,8 @@ const FIELD_DOCS = [
       },
       {
         name: "Gross Interest €",
-        formula: "Nominal × coupon rate × remaining coupons",
-        desc: "Sum of all future gross coupons until maturity.",
+        formula: "sum of all future gross coupons",
+        desc: "Every coupon from purchase to maturity, each at its rate. For step-up bonds each coupon uses its step's rate; for fixed bonds it's simply Nominal × rate × remaining coupons.",
       },
       {
         name: "Gross €",
@@ -335,7 +335,7 @@ export default function BondPerformance() {
       title: "Bond",
       dataIndex: "bond_name",
       key: "bond_name",
-      width: "16em",
+      width: "20em",
       align: "left",
       sorter: createStringSorter("bond_name"),
       showSorterTooltip: false,

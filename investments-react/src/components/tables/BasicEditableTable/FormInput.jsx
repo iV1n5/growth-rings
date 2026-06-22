@@ -395,7 +395,7 @@ const FormInput = forwardRef(
         return (
           <Switch
             {...commonProps}
-            size="small"
+            size={size || "small"}
             onChange={(checked) => {
               if (props.onChange) {
                 props.onChange(checked);
@@ -463,6 +463,10 @@ const FormInput = forwardRef(
         return (
           <Input
             {...commonProps}
+            // Align the inner input text to match the column. The root `style`
+            // textAlign doesn't reach the <input> inside an affix (suffix/prefix)
+            // wrapper, so apply it via the semantic `styles.input` API.
+            styles={{ input: { textAlign: commonProps.style?.textAlign } }}
             onKeyDown={onKeyDown}
             onFocus={handleFocus} // Add this
           />

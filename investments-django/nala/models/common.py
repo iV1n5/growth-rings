@@ -1,6 +1,7 @@
 import yfinance as yf
 import requests
 from decimal import Decimal
+from dateutil.relativedelta import relativedelta
 from django.db import models
 from django.utils import timezone
 from django.core.cache import cache
@@ -292,7 +293,11 @@ class Bond(models.Model):
     # coupon_rate=0 OR coupon_frequency=0 means zero-coupon bond (BOT, CTZ,
     # zero-coupon corporate). The cash flow is then just the redemption at
     # maturity; the gain comes from buying below par.
-    coupon_rate = models.DecimalField(max_digits=6, decimal_places=4)
+    # Defaults to 0 (and so isn't required at the API): step-up bonds carry no
+    # single rate (it lives in coupon_steps) and zero-coupon bonds are 0.
+    coupon_rate = models.DecimalField(
+        max_digits=6, decimal_places=4, default=Decimal("0")
+    )
     coupon_frequency = models.IntegerField(default=2)
     issue_date = models.DateField(blank=True, null=True)
     maturity_date = models.DateField()
@@ -312,12 +317,41 @@ class Bond(models.Model):
     tax_rate = models.DecimalField(
         max_digits=5, decimal_places=4, default=Decimal("0.125")
     )
+    # Step-up bond: the coupon rate changes over the bond's life. When True,
+    # `coupon_rate` is ignored and the schedule comes from `coupon_steps`
+    # (see BondCouponStep) anchored at issue_date. coupon_frequency still
+    # drives the payment dates.
+    is_step_up = models.BooleanField(default=False)
 
     class Meta:
         ordering = ["maturity_date"]
 
     def __str__(self):
         return self.name
+
+    def coupon_rate_on(self, date):
+        """Annual coupon rate applicable to a coupon paid on `date`.
+
+        Fixed and zero-coupon bonds always return `coupon_rate`. Step-up bonds
+        map the date to its step window: each step lasts a number of *coupon
+        periods*, so boundaries accumulate from `issue_date` in steps of
+        (periods × 12/frequency) months. A date past the last boundary (e.g.
+        when the steps under-cover the life) falls back to the last step's rate.
+        """
+        if not self.is_step_up:
+            return self.coupon_rate
+        steps = list(self.coupon_steps.all())  # ordered by ordinal
+        if not steps or self.issue_date is None:
+            return self.coupon_rate  # incomplete step-up data — safe fallback
+        months_per_period = 12 // self.coupon_frequency if self.coupon_frequency else 12
+        boundary = self.issue_date
+        for step in steps:
+            boundary = boundary + relativedelta(
+                months=step.periods * months_per_period
+            )
+            if date <= boundary:
+                return step.coupon_rate
+        return steps[-1].coupon_rate
 
 
 class BondPurchase(models.Model):
@@ -385,3 +419,55 @@ class BondPurchase(models.Model):
     def redemption_value(self):
         """Cash returned at maturity (no tax: capital is fully repaid at par)."""
         return self.nominal_amount * self.bond.redemption_price / Decimal("100")
+
+    def remaining_coupons(self):
+        """(count, gross_total) of coupons paid after the purchase date through
+        maturity.
+
+        SINGLE SOURCE OF TRUTH for the coupon projection — used by both
+        BondPerformanceView and PortfolioView. Walks coupon dates back from
+        maturity in steps of 12/frequency months and sums each coupon at the
+        rate in effect on that date (Bond.coupon_rate_on), so fixed, zero, and
+        step-up bonds are all handled here. Zero-coupon (rate 0 or freq 0)
+        yields (0, 0).
+        """
+        bond = self.bond
+        freq = bond.coupon_frequency
+        if not freq:
+            return 0, Decimal("0")
+        months_per_coupon = 12 // freq
+        start = self.purchase_date
+        cursor = bond.maturity_date
+        count = 0
+        total = Decimal("0")
+        while cursor > start:
+            rate = bond.coupon_rate_on(cursor)
+            if rate:
+                total += (
+                    self.nominal_amount * rate / Decimal("100") / Decimal(freq)
+                )
+            count += 1
+            cursor = cursor - relativedelta(months=months_per_coupon)
+        return count, total
+
+
+class BondCouponStep(models.Model):
+    """
+    One segment of a step-up bond's coupon schedule. Steps accumulate from the
+    parent Bond's issue_date, each lasting a number of *coupon periods* (e.g. a
+    semiannual bond counts in semesters). Only consulted when `bond.is_step_up`.
+    """
+
+    bond = models.ForeignKey(
+        "Bond", on_delete=models.CASCADE, related_name="coupon_steps"
+    )
+    ordinal = models.PositiveIntegerField()  # 1-based display/walk order
+    periods = models.PositiveIntegerField()  # duration of this step, in coupon periods
+    coupon_rate = models.DecimalField(max_digits=6, decimal_places=4)
+
+    class Meta:
+        ordering = ["ordinal"]
+        unique_together = ("bond", "ordinal")
+
+    def __str__(self):
+        return f"{self.bond.isin} #{self.ordinal}: {self.periods}p @ {self.coupon_rate}%"
