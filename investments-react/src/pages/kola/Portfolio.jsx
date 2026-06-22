@@ -218,7 +218,7 @@ export default function Portfolio() {
       title: "Name",
       dataIndex: "name",
       key: "name",
-      width: "12em",
+      width: "15em",
       align: "left",
       sorter: createStringSorter("name"),
       showSorterTooltip: false,
@@ -228,7 +228,7 @@ export default function Portfolio() {
       title: "Invested",
       dataIndex: "invested",
       key: "invested",
-      width: "8em",
+      width: "9em",
       align: "right",
       sorter: createNumberSorter("invested"),
       showSorterTooltip: false,
@@ -238,7 +238,7 @@ export default function Portfolio() {
       title: "€ (Net)",
       dataIndex: "interest_value_net",
       key: "interest_value_net",
-      width: "7em",
+      width: "9em",
       align: "right",
       sorter: createNumberSorter("interest_value_net"),
       showSorterTooltip: false,
@@ -248,7 +248,7 @@ export default function Portfolio() {
       title: "Current €",
       dataIndex: "current_value",
       key: "current_value",
-      width: "8em",
+      width: "9em",
       align: "right",
       sorter: createNumberSorter("current_value"),
       showSorterTooltip: false,
@@ -259,7 +259,7 @@ export default function Portfolio() {
       dataIndex: "duration_years",
       key: "duration_years",
       width: "6em",
-      align: "right",
+      align: "center",
       sorter: createNumberSorter("duration_years"),
       showSorterTooltip: false,
       render: (value) => {
@@ -323,7 +323,7 @@ export default function Portfolio() {
           placeholder="All platforms"
           value={selectedPlatformIds}
           onChange={setSelectedPlatformIds}
-          style={{ minWidth: 250 }}
+          style={{ minWidth: 400 }}
           options={platforms.map((p) => ({ value: p.id, label: p.name }))}
           maxTagCount="responsive"
         />
@@ -337,7 +337,7 @@ export default function Portfolio() {
         </div>
       </div>
       {macroDistribution.length > 0 && (
-        <div style={{ marginBottom: 16, width: "77em" }}>
+        <div style={{ marginBottom: 16, width: "85em" }}>
           <div style={{ display: "flex", borderRadius: 6, overflow: "hidden", height: 24 }}>
             {macroDistribution.map((item) => (
               <Tooltip
@@ -366,7 +366,7 @@ export default function Portfolio() {
         </div>
       )}
       {granularDistribution.length > 0 && (
-        <div style={{ marginBottom: 24, width: "77em" }}>
+        <div style={{ marginBottom: 24, width: "85em" }}>
           <div style={{ display: "flex", borderRadius: 6, overflow: "hidden", height: 24 }}>
             {granularDistribution.map((item) => (
               <Tooltip
