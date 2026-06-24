@@ -124,8 +124,18 @@ const FIELD_DOCS = [
       },
       {
         name: "Tax €",
-        formula: "Gross Interest € × Tax %",
-        desc: "Gross tax on all coupons. The tax you actually pay is this minus the Accrued Tax Credit.",
+        formula: "coupon tax + capital-gain tax",
+        desc: "Gross coupon tax (Gross Interest € × Tax %, before the Accrued Tax Credit) plus tax on any capital gain. The issue-discount tax is shown separately in the OID columns.",
+      },
+      {
+        name: "OID Debit €",
+        formula: "tax on the whole issue discount",
+        desc: "Bonds issued below par carry an Original Issue Discount (OID — Italian “disaggio di emissione”), taxed as interest over the bond's life. This is the tax on the entire discount, debited at maturity. Net OID tax = Debit − Credit. Red; blank for bonds issued at par.",
+      },
+      {
+        name: "OID Credit €",
+        formula: "tax on the pre-purchase share of the issue discount",
+        desc: "The slice of that discount which accrued before you bought, credited back at purchase. Green; blank for bonds issued at par.",
       },
     ],
   },
@@ -146,12 +156,12 @@ const FIELD_DOCS = [
       {
         name: "Net Interest €",
         formula: "Net € − Cost Base",
-        desc: "The net profit at maturity. Equivalently: coupons − tax + credit − premium − fees (the accrued nets out). Matches the calculator’s total cash-flow balance (Saldo).",
+        desc: "The net profit at maturity — coupons + redemption, minus every tax (coupon, capital-gain AND the net OID = OID Debit − OID Credit) and fees. Matches the calculator’s total cash-flow balance (Saldo).",
       },
       {
         name: "Net €",
-        formula: "Nominal + Gross Interest € − Tax € − Fees",
-        desc: "The final value: the Cost Base grown by the net profit (= Cost Base + Net Interest €).",
+        formula: "Nominal + Gross Interest € − Tax € − net OID − Fees",
+        desc: "The final value: the Cost Base grown by the net profit (= Cost Base + Net Interest €). Net OID = OID Debit − OID Credit — it sits in its own columns but is still deducted here, just like Tax €.",
       },
     ],
   },
@@ -208,6 +218,8 @@ export default function BondPerformance() {
           acc.market_value_delta + (r.market_value_delta || 0),
         tax_interest_gross:
           acc.tax_interest_gross + (r.tax_interest_gross || 0),
+        disaggio_credit: acc.disaggio_credit + (r.disaggio_credit || 0),
+        disaggio_debit: acc.disaggio_debit + (r.disaggio_debit || 0),
         net_cost_base: acc.net_cost_base + (r.net_cost_base || 0),
         interest_value_net:
           acc.interest_value_net + (r.interest_value_net || 0),
@@ -224,6 +236,8 @@ export default function BondPerformance() {
         gross_value: 0,
         market_value_delta: 0,
         tax_interest_gross: 0,
+        disaggio_credit: 0,
+        disaggio_debit: 0,
         net_cost_base: 0,
         interest_value_net: 0,
         total_value_net: 0,
@@ -277,6 +291,20 @@ export default function BondPerformance() {
       ),
       commission: formatEuro(formatMoney, totals.commission),
       tax_interest_gross: formatEuro(formatMoney, totals.tax_interest_gross),
+      disaggio_credit: totals.disaggio_credit ? (
+        <Text type="success">
+          {formatEuro(formatMoney, totals.disaggio_credit)}
+        </Text>
+      ) : (
+        ""
+      ),
+      disaggio_debit: totals.disaggio_debit ? (
+        <Text type="danger">
+          {formatEuro(formatMoney, -totals.disaggio_debit)}
+        </Text>
+      ) : (
+        ""
+      ),
       net_cost_base: formatEuro(formatMoney, totals.net_cost_base),
       interest_value_net: (
         <Text type={colorize(totals.interest_value_net)}>
@@ -313,6 +341,8 @@ export default function BondPerformance() {
           "gross_value",
           "commission",
           "tax_interest_gross",
+          "disaggio_debit",
+          "disaggio_credit",
           "interest_percentage_net",
           "interest_value_net",
           "total_value_net",
@@ -462,7 +492,7 @@ export default function BondPerformance() {
     //     v != null
     //       ? `${formatNumber(v, 2)} % · ${FREQ_LABELS[r.coupon_frequency] || ""}`
     //       : "",
-    // },
+    // },    
     {
       title: (
         <div>
@@ -611,7 +641,7 @@ export default function BondPerformance() {
       showSorterTooltip: false,
       onHeaderCell: () => ({ style: { backgroundColor: "#d9f0d0" } }),
       render: (v) => formatEuro(formatMoney, v),
-    },
+    },   
     {
       title: (
         <div>
@@ -659,6 +689,45 @@ export default function BondPerformance() {
       showSorterTooltip: false,
       onHeaderCell: () => ({ style: { backgroundColor: "#f0d0d0" } }),
       render: (v) => formatEuro(formatMoney, v),
+    },
+    {
+      title: (
+        <div>
+          OID
+          <br />
+          Debit €
+        </div>
+      ),
+      dataIndex: "disaggio_debit",
+      key: "disaggio_debit",
+      width: "8em",
+      align: "right",
+      sorter: createNumberSorter("disaggio_debit"),
+      showSorterTooltip: false,
+      onHeaderCell: () => ({ style: { backgroundColor: "#ececec" } }),
+      // Tax on the whole issue discount, debited at maturity ("addebito").
+      render: (v) =>
+        v ? <Text type="danger">{formatEuro(formatMoney, -v)}</Text> : "",
+    },
+    {
+      title: (
+        <div>
+          OID
+          <br />
+          Credit €
+        </div>
+      ),
+      dataIndex: "disaggio_credit",
+      key: "disaggio_credit",
+      width: "8em",
+      align: "right",
+      sorter: createNumberSorter("disaggio_credit"),
+      showSorterTooltip: false,
+      onHeaderCell: () => ({ style: { backgroundColor: "#ececec" } }),
+      // Pre-purchase slice of the issue discount, credited back (Italian
+      // "credito disaggio"). Only non-zero for bonds issued below par.
+      render: (v) =>
+        v ? <Text type="success">{formatEuro(formatMoney, v)}</Text> : "",
     },
     {
       title: (
@@ -821,6 +890,57 @@ export default function BondPerformance() {
             ))}
           </div>
         ))}
+
+        <div
+          style={{
+            marginTop: 8,
+            padding: "10px 14px",
+            background: "#fafafa",
+            borderLeft: "3px solid #d9d9d9",
+            borderRadius: 4,
+            fontSize: 13,
+          }}
+        >
+          <Title level={5} style={{ marginTop: 0, marginBottom: 8 }}>
+            Note — Original Issue Discount (OID / “disaggio”) &amp; Fineco
+          </Title>
+          <Paragraph style={{ fontSize: 13 }}>
+            A bond issued <Text strong>below par</Text> (e.g. the French zero,
+            issued at 97,97 → redeemed at 100) carries an{" "}
+            <Text strong>Original Issue Discount (OID)</Text> — in Italian the{" "}
+            <Text italic>disaggio di emissione</Text>. Italy taxes it as{" "}
+            <Text strong>interest</Text> (12,5%), accruing linearly over the
+            bond's whole life; only the part accruing during your holding is
+            yours. That's the <Text strong>OID Credit</Text> (the pre-purchase
+            slice, credited back) and <Text strong>OID Debit</Text> (tax on the
+            whole discount) columns — net of the two is your OID tax.
+            Capital-gain tax (the rest of the gain) sits in Tax €.{" "}
+            <Text strong>
+              The net OID is a real cost — it's deducted in the Net columns just
+              like Tax € and Fees, only shown on its own line, not folded into
+              Tax €.
+            </Text>
+          </Paragraph>
+          <Paragraph style={{ fontSize: 13 }}>
+            <Text strong>Fineco's buy confirmation</Text> shows a tiny{" "}
+            <Text italic>Ritenuta disaggio</Text> (a few cents) that lowers the{" "}
+            <Text italic>Totale</Text>. That is <Text strong>not</Text> the whole
+            OID — just a sliver settled upfront. The rest (OID + capital-gain
+            tax) is withheld at <Text strong>maturity</Text>,
+            out of the par redemption. Our OID columns already project the{" "}
+            <Text strong>full lifetime</Text> amount, so that credit is already
+            inside them — <Text strong>don't re-enter it</Text> (neither as
+            accrued nor anywhere else, or you'd tax it twice).
+          </Paragraph>
+          <Paragraph style={{ fontSize: 13, marginBottom: 0 }}>
+            <Text strong>Entering a Fineco purchase:</Text> use the bond's{" "}
+            <Text strong>clean price</Text> as Invested, not Fineco's{" "}
+            <Text italic>Totale</Text>:{" "}
+            <Text code>Invested = Totale − commission + ritenuta disaggio</Text>{" "}
+            (the fee and the disaggio credit are layered on top of the price).
+            Put the commission in its own field.
+          </Paragraph>
+        </div>
       </Modal>
       <EditableTable
         columns={columns}

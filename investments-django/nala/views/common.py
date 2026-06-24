@@ -478,11 +478,17 @@ class BondPerformanceView(APIView):
             # If issue_date is missing or issue_price == redemption_price we
             # fall back to the simple model (all gain treated as capital).
             buyer_disaggio = Decimal("0")
+            full_disaggio = Decimal("0")  # total issue discount over the life
             pure_capital_gain = capital_gain
             if (
                 bond.issue_date is not None
                 and bond.issue_price != bond.redemption_price
             ):
+                full_disaggio = (
+                    (bond.redemption_price - bond.issue_price)
+                    * p.nominal_amount
+                    / Decimal("100")
+                )
                 total_days = (bond.maturity_date - bond.issue_date).days
                 buyer_days = (bond.maturity_date - start).days
                 if total_days > 0 and buyer_days > 0:
@@ -504,16 +510,23 @@ class BondPerformanceView(APIView):
             tax_on_capital = max(Decimal("0"), pure_capital_gain) * tax_rate
             tax_value = tax_on_coupons + tax_on_disaggio + tax_on_capital
 
-            # Display decomposition of the coupon tax:
-            #   tax_interest_gross = tax on all income/gains BEFORE the accrued
-            #                        offset (every coupon taxed in full)
-            #   accrued_tax_credit = the rebate the accrued buys by lowering
-            #                        the taxable base (Italian "storno
-            #                        tassazione rateo")
-            # By construction tax_value == tax_interest_gross − accrued_tax_credit.
+            # The issue discount ("disaggio di emissione") is taxed as interest:
+            # the whole discount's tax is debited at maturity ("addebito"), while
+            # the slice that accrued before purchase is credited at purchase
+            # ("credito"). They net to tax_on_disaggio.
+            disaggio_debit = max(Decimal("0"), full_disaggio) * tax_rate
+            disaggio_credit = disaggio_debit - tax_on_disaggio
+
+            # Display decomposition of the taxes:
+            #   tax_interest_gross = full coupon tax (pre-accrued-offset) +
+            #                        capital-gain tax. The disaggio is shown via
+            #                        its own debit/credit columns, not here.
+            #   accrued_tax_credit = coupon accrued rebate ("storno rateo").
+            # Net tax: tax_value == tax_interest_gross + disaggio_debit
+            #                       − accrued_tax_credit − disaggio_credit.
             gross_coupon_tax = coupons_gross * tax_rate
             accrued_tax_credit = gross_coupon_tax - tax_on_coupons
-            tax_interest_gross = gross_coupon_tax + tax_on_disaggio + tax_on_capital
+            tax_interest_gross = gross_coupon_tax + tax_on_capital
 
             # Net cash profit at maturity (vs. total_invested).
             interest_value_gross = (
@@ -608,6 +621,8 @@ class BondPerformanceView(APIView):
                     "tax_on_coupons": float(tax_on_coupons),
                     "tax_on_disaggio": float(tax_on_disaggio),
                     "tax_on_capital_gain": float(tax_on_capital),
+                    "disaggio_debit": float(disaggio_debit),
+                    "disaggio_credit": float(disaggio_credit),
                     "buyer_disaggio": float(buyer_disaggio),
                     "pure_capital_gain": float(pure_capital_gain),
                     "net_cost_base": float(net_cost_base),
