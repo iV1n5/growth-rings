@@ -17,6 +17,7 @@ class StockType(models.TextChoices):
     STOCK = "STOCK", "Stock"
     ETF = "ETF", "ETF"
     ETC = "ETC", "ETC"
+    CRYPTO = "CRYPTO", "Crypto"
 
 
 class TradingPlatform(models.Model):

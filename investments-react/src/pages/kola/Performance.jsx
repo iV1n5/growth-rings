@@ -21,6 +21,7 @@ const TAG_COLORS = {
   STOCK: "red",
   ETF: "green",
   ETC: "gold",
+  CRYPTO: "geekblue",
   SAVINGS: "purple",
 };
 

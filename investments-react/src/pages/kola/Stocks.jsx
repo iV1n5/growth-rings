@@ -12,6 +12,7 @@ const TAG_COLORS = {
   STOCK: "red",
   ETF: "green",
   ETC: "gold",
+  CRYPTO: "geekblue",
 };
 
 const API_ENDPOINTS = {
@@ -55,6 +56,7 @@ export default function Stocks() {
         { value: "STOCK", label: "Stock" },
         { value: "ETF", label: "ETF" },
         { value: "ETC", label: "ETC" },
+        { value: "CRYPTO", label: "Crypto" },
       ],
       sorter: createStringSorter("stock_type"),
       showSorterTooltip: false,

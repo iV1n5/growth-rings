@@ -19,6 +19,7 @@ const TYPE_LABELS = {
   STOCK: "Stocks",
   ETF: "ETF",
   ETC: "ETC",
+  CRYPTO: "Crypto",
 };
 
 const COLORS = ["#1890ff", "#52c41a", "#faad14", "#f5222d", "#722ed1", "#13c2c2", "#eb2f96", "#fa8c16", "#2f54eb", "#a0d911"];

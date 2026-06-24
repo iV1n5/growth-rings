@@ -19,6 +19,7 @@ const TYPE_LABELS = {
   STOCK: "Stocks",
   ETF: "ETF",
   ETC: "ETC",
+  CRYPTO: "Crypto",
 };
 
 const fmt = (v) =>

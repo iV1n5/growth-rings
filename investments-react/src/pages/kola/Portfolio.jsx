@@ -18,10 +18,11 @@ const API_ENDPOINTS = {
 };
 
 // Granular bar (lower) — one slice per stock_type, fixed display order.
-const TYPE_ORDER = ["ETF", "STOCK", "ETC", "BOND", "SAVINGS"];
+const TYPE_ORDER = ["ETF", "STOCK", "CRYPTO", "ETC", "BOND", "SAVINGS"];
 const TYPE_HEX = {
   ETF: "#52c41a", // antd green (matches ETF tag)
   STOCK: "#f5222d", // antd red (matches STOCK tag)
+  CRYPTO: "#2f54eb", // antd geekblue (matches CRYPTO tag)
   ETC: "#faad14", // antd gold (matches ETC tag)
   BOND: "#eb2f96", // antd magenta (matches BOND tag)
   SAVINGS: "#722ed1", // antd purple (matches SAVINGS tag)
@@ -29,16 +30,18 @@ const TYPE_HEX = {
 const TYPE_LABELS = {
   ETF: "ETF",
   STOCK: "Stocks",
+  CRYPTO: "Crypto",
   ETC: "ETC",
   BOND: "Bonds",
   SAVINGS: "Savings",
 };
 
-// Macro bar (upper) — Stocks & ETF together (green), ETC standalone (gold),
-// Bonds & Savings together (purple).
+// Macro bar (upper) — Stocks, ETF & Crypto together (green), ETC standalone
+// (gold), Bonds & Savings together (purple).
 const MACRO_GROUPS = {
   STOCK: "Stocks & ETF",
   ETF: "Stocks & ETF",
+  CRYPTO: "Stocks & ETF",
   ETC: "ETC",
   BOND: "Bonds & Savings",
   SAVINGS: "Bonds & Savings",
@@ -54,6 +57,7 @@ const TAG_COLORS = {
   STOCK: "red",
   ETF: "green",
   ETC: "gold",
+  CRYPTO: "geekblue",
   SAVINGS: "purple",
   BOND: "magenta",
 };
