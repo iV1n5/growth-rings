@@ -180,7 +180,8 @@ class StockPriceHistory(models.Model):
 class SavingsAccount(models.Model):
     start_date = models.DateField()
     duration_months = models.IntegerField()
-    name = models.CharField(max_length=100)
+    # Optional — when left blank, save() derives one from the platform and rate.
+    name = models.CharField(max_length=100, blank=True, default="")
     trading_platform = models.ForeignKey(
         "TradingPlatform", on_delete=models.CASCADE, blank=True, null=True
     )
@@ -194,6 +195,21 @@ class SavingsAccount(models.Model):
     virtual = models.BooleanField(default=False)
 
     tax_percentage = 0.26
+
+    def save(self, *args, **kwargs):
+        # Default name from duration + yearly rate, e.g. "12 months 4,5%",
+        # "2 years 3%", or just "15 months" when the rate is 0. Whole multiples
+        # of a year from 2y up read as years; everything else as months.
+        # yearly_interest_percentage is stored as a fraction (0.045 → 4.5%).
+        if not (self.name or "").strip():
+            m = self.duration_months or 0
+            duration = f"{m // 12} years" if m >= 24 and m % 12 == 0 else f"{m} months"
+            rate = float(self.yearly_interest_percentage or 0) * 100
+            if rate:
+                self.name = f"{duration} {('%g' % rate).replace('.', ',')}%"
+            else:
+                self.name = duration
+        super().save(*args, **kwargs)
 
 
 class ETFCountryAllocation(models.Model):

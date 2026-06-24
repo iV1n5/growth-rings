@@ -128,7 +128,7 @@ export default function SavingsAccounts() {
       dataIndex: "name",
       key: "name",
       inputType: "input",
-      required: true,
+      required: false,
       width: "15em",
       align: "left",
       sorter: createStringSorter("name"),
