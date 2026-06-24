@@ -933,12 +933,20 @@ export default function BondPerformance() {
             accrued nor anywhere else, or you'd tax it twice).
           </Paragraph>
           <Paragraph style={{ fontSize: 13, marginBottom: 0 }}>
-            <Text strong>Entering a Fineco purchase:</Text> use the bond's{" "}
-            <Text strong>clean price</Text> as Invested, not Fineco's{" "}
-            <Text italic>Totale</Text>:{" "}
-            <Text code>Invested = Totale − commission + ritenuta disaggio</Text>{" "}
-            (the fee and the disaggio credit are layered on top of the price).
-            Put the commission in its own field.
+            <Text strong>Entering a Fineco purchase:</Text> Invested is the
+            bond's <Text strong>clean price</Text> (={" "}
+            <Text italic>Quantità × Prezzo ÷ 100</Text>), never Fineco's{" "}
+            <Text italic>Totale</Text>. To recover it from the Totale:{" "}
+            <Text code>
+              Invested = Totale − Rateo lordo − Commissioni + Ritenuta rateo +
+              Ritenuta disaggio
+            </Text>
+            . For a zero-coupon bond the two rateo terms are 0, so it collapses
+            to <Text code>Totale − Commissioni + Ritenuta disaggio</Text>. Then
+            put the <Text strong>gross</Text> Rateo lordo in the Accrued field
+            (not the net — the app works out the storno credit itself) and the
+            Commissioni in the fee field. The disaggio comes from the bond's
+            issue price, so there's nothing OID-related to enter per purchase.
           </Paragraph>
         </div>
       </Modal>
