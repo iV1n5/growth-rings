@@ -200,6 +200,12 @@ export default function PortfolioValue() {
       }));
   }, [dates, worldEvents]);
 
+  // The gain/loss areas and split market-value lines are visualization helpers
+  // — they'd clutter the tooltip (stacked deltas, baseline-pinned values), so
+  // their valueFormatter returns null to drop them from it. The tooltip shows
+  // just Invested (the grey baseline) and Value (a hidden full market-value
+  // series added below).
+  const hideFromTooltip = () => null;
   const chartSeries = useMemo(() => [
     {
       id: "invested",
@@ -218,7 +224,7 @@ export default function PortfolioValue() {
       stack: "composition",
       showMark: false,
       color: "#52c41a",
-      valueFormatter: fmt,
+      valueFormatter: hideFromTooltip,
     },
     {
       id: "loss",
@@ -227,7 +233,7 @@ export default function PortfolioValue() {
       stack: "composition",
       showMark: false,
       color: "#f5222d",
-      valueFormatter: fmt,
+      valueFormatter: hideFromTooltip,
     },
     {
       id: "mv-positive",
@@ -235,7 +241,7 @@ export default function PortfolioValue() {
       color: "#52c41a",
       area: false,
       showMark: false,
-      valueFormatter: fmt,
+      valueFormatter: hideFromTooltip,
     },
     {
       id: "mv-negative",
@@ -243,9 +249,20 @@ export default function PortfolioValue() {
       color: "#f5222d",
       area: false,
       showMark: false,
+      valueFormatter: hideFromTooltip,
+    },
+    {
+      // Invisible line carrying the true market value, only so the tooltip can
+      // show a single clean "Value" row (the visible line is split in two).
+      id: "mv-tooltip",
+      data: marketValues,
+      label: "Value",
+      area: false,
+      showMark: false,
+      color: "#595959",
       valueFormatter: fmt,
     },
-  ], [netInvestments, positiveInterest, negativeInterest, mvPositiveData, mvNegativeData]);
+  ], [netInvestments, positiveInterest, negativeInterest, mvPositiveData, mvNegativeData, marketValues]);
 
   const hasData = dates.length > 0 && netInvestments.length > 0 && effectiveIds.length > 0;
 
@@ -333,7 +350,7 @@ export default function PortfolioValue() {
                 },
               ]}
               hideLegend
-              slotProps={{ tooltip: { trigger: "none" } }}
+              tooltip={{ trigger: "axis" }}
               grid={{ horizontal: true }}
               sx={{
                 "& .MuiAreaElement-series-invested": { fillOpacity: 0.2 },
@@ -346,6 +363,7 @@ export default function PortfolioValue() {
                 "& .MuiLineElement-series-loss": { strokeWidth: 0 },
                 "& .MuiLineElement-series-mv-positive": { strokeWidth: 2 },
                 "& .MuiLineElement-series-mv-negative": { strokeWidth: 2 },
+                "& .MuiLineElement-series-mv-tooltip": { display: "none" },
                 "& .MuiChartsGrid-horizontalLine": {
                   stroke: "#e0e0e0",
                   strokeWidth: 0.5,
