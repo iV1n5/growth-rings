@@ -57,6 +57,7 @@ export default function Movements() {
   const [platforms, setPlatforms] = useState([]);
   const [loading, setLoading] = useState(false);
   const [virtualFilter, setVirtualFilter] = useState("all");
+  const [columnFilters, setColumnFilters] = useState({});
 
   // Invest modal state
   const [investModalVisible, setInvestModalVisible] = useState(false);
@@ -286,6 +287,15 @@ export default function Movements() {
         { value: "SELL", label: "Sell" },
         { value: "DIVIDEND", label: "Dividend" },
       ],
+      filters: [
+        { text: "Buy", value: "BUY" },
+        { text: "Sell", value: "SELL" },
+        { text: "Dividend", value: "DIVIDEND" },
+      ],
+      // The unsaved new row (key -1) must survive any active filter, otherwise
+      // clicking "+" adds a row the table immediately hides.
+      onFilter: (value, record) =>
+        record.key === -1 || record.action === value,
       sorter: createStringSorter("action"),
       showSorterTooltip: false,
       render: (value) => {
@@ -306,6 +316,12 @@ export default function Movements() {
         value: stock.id,
         label: stock.name,
       })),
+      filters: stocks.map((stock) => ({
+        text: stock.name,
+        value: stock.id,
+      })),
+      filterSearch: true,
+      onFilter: (value, record) => record.key === -1 || record.stock === value,
       render: (_, record) => record.stock_name || "",
       sorter: createStringSorter("stock_name"),
       showSorterTooltip: false,
@@ -323,6 +339,12 @@ export default function Movements() {
         value: platform.id,
         label: platform.name,
       })),
+      filters: platforms.map((platform) => ({
+        text: platform.name,
+        value: platform.id,
+      })),
+      onFilter: (value, record) =>
+        record.key === -1 || record.trading_platform === value,
       render: (value, record) => record.trading_platform_name || value,
       sorter: createStringSorter("trading_platform_name"),
       showSorterTooltip: false,
@@ -469,6 +491,55 @@ export default function Movements() {
     return data;
   }, [data, virtualFilter]);
 
+  // AntD applies the column filters to what it renders; we re-apply them here so
+  // the summary totals cover every filtered row (not just the current page).
+  const handleTableChange = useCallback((_pagination, filters) => {
+    setColumnFilters(filters);
+  }, []);
+
+  const visibleRows = useMemo(() => {
+    const active = Object.entries(columnFilters).filter(
+      ([, values]) => values && values.length,
+    );
+    if (active.length === 0) return filteredData;
+    return filteredData.filter((row) =>
+      active.every(([field, values]) => values.includes(row[field])),
+    );
+  }, [filteredData, columnFilters]);
+
+  const totals = useMemo(
+    () =>
+      visibleRows.reduce(
+        (acc, row) => {
+          acc.value +=
+            (Number(row.quantity) || 0) * (Number(row.unit_value) || 0);
+          acc.fee += Number(row.fee) || 0;
+          return acc;
+        },
+        { value: 0, fee: 0 },
+      ),
+    [visibleRows],
+  );
+
+  const summaryRows = useMemo(
+    () => [
+      {
+        label: `Total (${visibleRows.length})`,
+        columns: ["value", "fee"],
+        data: {
+          value: formatMoney(totals.value, 2),
+          fee: formatMoney(totals.fee, 2),
+        },
+        style: {
+          backgroundColor: "#fafafa",
+          fontWeight: "bold",
+          borderTop: "2px solid #d9d9d9",
+        },
+      },
+    ],
+    [visibleRows.length, totals, formatMoney],
+  );
+
   return (
     <div>
       <h1><SwapHorizIcon sx={{ fontSize: 28, verticalAlign: "middle", mr: 1, mb: "2px" }} /> Movements</h1>
@@ -514,6 +585,9 @@ export default function Movements() {
         }
         pagination={true}
         showSearchBar={true}
+        onChange={handleTableChange}
+        summaryRows={summaryRows}
+        summaryLabelColumnIndex={0}
       />
       </div>
 
