@@ -14,41 +14,49 @@ const axiosService = axios.create({
 axiosService.interceptors.request.use(async (config) => {
   /**
     * Retrieving the access token from the localStorage
-    and adding it to the headers of the request
+    and adding it to the headers of the request.
+    * Guard: if there is no "auth" (e.g. after logout) skip adding the header
+    * instead of letting JSON.parse throw on null.
     */
-  const { access } = JSON.parse(localStorage.getItem("auth"));
-  config.headers.Authorization = `Bearer ${access}`;
+  const raw = localStorage.getItem("auth");
+  if (raw) {
+    const { access } = JSON.parse(raw);
+    config.headers.Authorization = `Bearer ${access}`;
+  }
   return config;
 });
 
 axiosService.interceptors.response.use(
   (res) => Promise.resolve(res),
-  (err) => Promise.reject(err)
+  (err) => Promise.reject(err),
 );
 
 const refreshAuthLogic = async (failedRequest) => {
   const { refresh } = JSON.parse(localStorage.getItem("auth"));
   return axios
     .post(
-      "/api/auth/refresh/",
-      { refresh: refresh },
-      {
-        baseURL: API_URL,
-        // headers: {
-        //   Authorization: `Bearer ${refresh}`,
-        // },
-      }
+      // The router is mounted under /nala/api/ (see nala/urls.py):
+      // without the "nala" prefix the refresh request always 404'd.
+      "/nala/api/auth/refresh/",
+      { refresh },
+      { baseURL: API_URL },
     )
     .then((resp) => {
-      let auth = JSON.parse(localStorage.getItem("auth"));
+      const auth = JSON.parse(localStorage.getItem("auth"));
       auth.access = resp.data.access;
+      // ROTATE_REFRESH_TOKENS + BLACKLIST_AFTER_ROTATION are on server-side:
+      // the server returns a new refresh token and blacklists the old one, so we
+      // must persist it, otherwise the next refresh fails.
+      if (resp.data.refresh) auth.refresh = resp.data.refresh;
       localStorage.setItem("auth", JSON.stringify(auth));
+      // axios-auth-refresh retries the failed request: hand it the fresh access
+      // token (no page reload, so the UI doesn't flicker).
+      failedRequest.response.config.headers.Authorization = `Bearer ${resp.data.access}`;
     })
     .catch(() => {
+      // Refresh token expired/invalid: session is really over -> back to login.
       localStorage.removeItem("auth");
-    })
-    .finally(() => {
-      window.location.reload(); // Refresh the page after success or failure so that i can update the auth state. i cannot use the authContext from there as this is a js code out of react components or hooks...
+      window.location.reload();
     });
 };
 
