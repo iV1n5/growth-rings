@@ -5,6 +5,7 @@ import { LineChart, ChartsReferenceLine } from "@mui/x-charts";
 import AreaChartIcon from "@mui/icons-material/AreaChart";
 import { useUserFilter } from "../../hooks/userFilterContext";
 import { usePortfolioFilter } from "../../hooks/portfolioFilterContext";
+import ChartSideLegend from "../../components/layout/ChartSideLegend";
 
 const COLORS = [
   "#2196f3", "#e91e63", "#4caf50", "#ff9800", "#9c27b0",
@@ -137,6 +138,14 @@ export default function StockHistory() {
       }));
   }, [dates, worldEvents]);
 
+  // The first series is drawn at the bottom of the stack, so list them top-down
+  // in reverse to mirror the bands as they appear on the chart
+  const legendItems = [...sortedSeries].reverse().map((s) => ({
+    key: String(s.id),
+    name: s.name,
+    color: colorMap[s.id],
+  }));
+
   const total = dates.length > 0
     ? series.reduce((sum, s) => sum + (s.data[s.data.length - 1] || 0), 0)
     : 0;
@@ -188,6 +197,8 @@ export default function StockHistory() {
       <Spin spinning={loading}>
         {dates.length > 0 && series.length > 0 ? (
           <>
+          <div style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
           <LineChart
             height={480}
             series={series.map((s) => ({
@@ -243,29 +254,12 @@ export default function StockHistory() {
               />
             ))}
           </LineChart>
-          <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 8, justifyContent: "center" }}>
-            {sortedSeries.map((s) => {
-              const isHighlighted = highlightedId === String(s.id);
-              return (
-                <div
-                  key={s.id}
-                  onMouseEnter={() => setHighlightedId(String(s.id))}
-                  onMouseLeave={() => setHighlightedId(null)}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 4,
-                    cursor: "default",
-                    textDecoration: isHighlighted ? "underline" : "none",
-                    fontSize: 13,
-                    userSelect: "none",
-                  }}
-                >
-                  <div style={{ width: 12, height: 12, borderRadius: 2, backgroundColor: colorMap[s.id] }} />
-                  {s.name}
-                </div>
-              );
-            })}
+          </div>
+          <ChartSideLegend
+            items={legendItems}
+            highlightedKey={highlightedId}
+            onHighlight={setHighlightedId}
+          />
           </div>
           {total > 0 && (
             <div style={{ textAlign: "center", marginTop: 25 }}>

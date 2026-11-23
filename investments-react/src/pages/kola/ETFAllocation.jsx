@@ -1,12 +1,16 @@
 import React, { useState, useCallback, useEffect, useMemo } from "react";
 import axiosService from "../../helpers/axios";
-import { Table, Tabs, Spin, Button, Select, Switch, Tooltip, InputNumber, message } from "antd";
+import { Table, Tabs, Spin, Button, Select, Switch, Tooltip, InputNumber, Tag, message } from "antd";
 import SyncIcon from "@mui/icons-material/Sync";
 import ArrowDropUpIcon from "@mui/icons-material/ArrowDropUp";
 import ArrowDropDownIcon from "@mui/icons-material/ArrowDropDown";
 import PieChartIcon from "@mui/icons-material/PieChart";
 import ScaleIcon from "@mui/icons-material/TuneOutlined";
 import { useUserFilter } from "../../hooks/userFilterContext";
+import { usePrivacy } from "../../hooks/privacyContext";
+import { roundDecimal, useMovementValueDerivation } from "../../hooks/useMovementValueDerivation";
+import { EditableTable } from "../../components/tables";
+import AssetDistributionBar, { DISTRIBUTION_COLORS } from "../../components/layout/AssetDistributionBar";
 import dayjs from "dayjs";
 import relativeTime from "dayjs/plugin/relativeTime";
 
@@ -100,9 +104,14 @@ export default function ETFAllocation() {
   const [simCountries, setSimCountries] = useState(null);
   const [simContinents, setSimContinents] = useState(null);
   const [simSectors, setSimSectors] = useState(null);
+  const [assets, setAssets] = useState([]);
+  const [simAssets, setSimAssets] = useState(null);
   const [hasVirtual, setHasVirtual] = useState(false);
-  const [stocks, setStocks] = useState([]);
+  const [allStocks, setAllStocks] = useState([]);
+  const [platforms, setPlatforms] = useState([]);
   const [sources, setSources] = useState([]);
+  const [virtualMovements, setVirtualMovements] = useState([]);
+  const [virtualLoading, setVirtualLoading] = useState(false);
   const [lastSync, setLastSync] = useState(null);
   const [loading, setLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -110,32 +119,77 @@ export default function ETFAllocation() {
   const [syncStockId, setSyncStockId] = useState(null);
   const [syncSource, setSyncSource] = useState("justetf");
 
-  const { userIdsParam } = useUserFilter();
+  const { userIdsParam, effectiveUserIds, currentUserId, users: allUsers } = useUserFilter();
+  const userIdsCsv = effectiveUserIds.join(",");
+  const { formatMoney } = usePrivacy();
+  const { computeDerived, resetEditOrder } = useMovementValueDerivation();
 
-  const fetchData = useCallback(async () => {
+  const fetchAllocation = useCallback(async () => {
     setLoading(true);
     try {
-      const [allocationRes, stocksRes, sourcesRes] = await Promise.all([
-        axiosService.get(`nala/api/etf-allocation/?${userIdsParam}`),
-        axiosService.get("nala/api/stocks/"),
-        axiosService.get("nala/api/sync-etf-allocations/"),
-      ]);
-      setCountries(allocationRes.data.countries || []);
-      setContinents(allocationRes.data.continents || []);
-      setSectors(allocationRes.data.sectors || []);
-      setLastSync(allocationRes.data.last_sync || null);
-      setHasVirtual(!!allocationRes.data.has_virtual);
-      setSimCountries(allocationRes.data.sim_countries || null);
-      setSimContinents(allocationRes.data.sim_continents || null);
-      setSimSectors(allocationRes.data.sim_sectors || null);
-      setStocks(stocksRes.data.filter((s) => s.stock_type === "ETF"));
-      setSources(sourcesRes.data);
+      const { data } = await axiosService.get(`nala/api/etf-allocation/?${userIdsParam}`);
+      setCountries(data.countries || []);
+      setContinents(data.continents || []);
+      setSectors(data.sectors || []);
+      setLastSync(data.last_sync || null);
+      setHasVirtual(!!data.has_virtual);
+      setSimCountries(data.sim_countries || null);
+      setSimContinents(data.sim_continents || null);
+      setSimSectors(data.sim_sectors || null);
+      setAssets(data.assets || []);
+      setSimAssets(data.sim_assets || null);
     } catch (error) {
-      console.error("Failed to fetch data:", error);
+      console.error("Failed to fetch allocation:", error);
     } finally {
       setLoading(false);
     }
   }, [userIdsParam]);
+
+  const fetchStocks = useCallback(async () => {
+    try {
+      const { data } = await axiosService.get("nala/api/stocks/");
+      setAllStocks(data);
+    } catch (error) {
+      console.error("Failed to fetch stocks:", error);
+    }
+  }, []);
+
+  const fetchVirtualMovements = useCallback(async () => {
+    setVirtualLoading(true);
+    try {
+      const { data } = await axiosService.get("nala/api/movements/", {
+        params: { user_ids: userIdsCsv, virtual: "true" },
+      });
+      setVirtualMovements(data);
+    } catch (error) {
+      console.error("Failed to fetch virtual movements:", error);
+    } finally {
+      setVirtualLoading(false);
+    }
+  }, [userIdsCsv]);
+
+  useEffect(() => {
+    fetchStocks();
+    Promise.all([
+      axiosService.get("nala/api/sync-etf-allocations/"),
+      axiosService.get("nala/api/trading-platforms/"),
+    ])
+      .then(([sourcesRes, platformsRes]) => {
+        setSources(sourcesRes.data);
+        setPlatforms(platformsRes.data);
+      })
+      .catch((error) => console.error("Failed to fetch lookups:", error));
+  }, [fetchStocks]);
+
+  useEffect(() => {
+    fetchAllocation();
+  }, [fetchAllocation]);
+
+  useEffect(() => {
+    fetchVirtualMovements();
+  }, [fetchVirtualMovements]);
+
+  const etfStocks = useMemo(() => allStocks.filter((s) => s.stock_type === "ETF"), [allStocks]);
 
   const handleSync = async () => {
     setSyncing(true);
@@ -149,7 +203,8 @@ export default function ETFAllocation() {
       if (errors.length > 0) {
         errors.forEach((e) => message.warning(e));
       }
-      fetchData();
+      fetchAllocation();
+      fetchStocks();
     } catch (error) {
       console.error("Sync failed:", error);
       message.error("Sync failed");
@@ -157,10 +212,6 @@ export default function ETFAllocation() {
       setSyncing(false);
     }
   };
-
-  useEffect(() => {
-    fetchData();
-  }, [fetchData]);
 
   // --- Scale panel state & logic ---
   const [scaleOpen, setScaleOpen] = useState(false);
@@ -315,11 +366,212 @@ export default function ETFAllocation() {
     return { countries: scaledCountries, continents: scaledContinents, sectors: scaledSectors };
   }, [scaleOpen, computedScaleRows, countries, continents, sectors]);
 
+  // --- Virtual movements (editable inline; every change refreshes the comparison) ---
+  const stockById = useMemo(
+    () => Object.fromEntries(allStocks.map((s) => [s.id, s])),
+    [allStocks],
+  );
+  const tradeRepublicId = useMemo(
+    () => platforms.find((p) => p.name === "Trade Republic")?.id,
+    [platforms],
+  );
+
+  const handleVirtualChanged = useCallback(() => {
+    setShowSim(true);
+    fetchAllocation();
+  }, [fetchAllocation]);
+
+  const virtualCustomSave = useCallback(
+    async (record, currentRecord) => {
+      const saved = { ...record, virtual: true };
+      // The API stores quantity + unit_value; value is a UI-only helper
+      if (saved.value && saved.unit_value) {
+        saved.quantity = roundDecimal(Number(saved.value) / Number(saved.unit_value), 6, 15);
+      }
+      delete saved.value;
+      if (currentRecord?.key === -1 && saved.fee == null) saved.fee = 0;
+      resetEditOrder();
+      return saved;
+    },
+    [resetEditOrder],
+  );
+
+  const virtualColumns = [
+    {
+      title: "Date",
+      dataIndex: "date",
+      key: "date",
+      inputType: "datepicker",
+      defaultValue: () => dayjs().format("YYYY-MM-DD"),
+      required: true,
+      width: "9em",
+      align: "center",
+      render: (value) => (value ? dayjs(value).format("DD.MM.YYYY") : ""),
+    },
+    {
+      title: "Action",
+      dataIndex: "action",
+      key: "action",
+      inputType: "select",
+      required: true,
+      width: "7em",
+      align: "center",
+      defaultValue: "BUY",
+      options: [
+        { value: "BUY", label: "Buy" },
+        { value: "SELL", label: "Sell" },
+        { value: "DIVIDEND", label: "Dividend" },
+      ],
+      render: (value) => {
+        if (!value) return "";
+        const colors = { BUY: "purple", SELL: "blue", DIVIDEND: "green" };
+        return <Tag color={colors[value] || "default"}>{value.charAt(0) + value.slice(1).toLowerCase()}</Tag>;
+      },
+    },
+    {
+      title: "Stock",
+      dataIndex: "stock",
+      key: "stock",
+      inputType: "select",
+      required: true,
+      width: "12em",
+      align: "left",
+      options: allStocks.map((s) => ({ value: s.id, label: s.name })),
+      render: (_, record) => record.stock_name || "",
+      // Pre-fill the current price so typing a € value derives the quantity
+      onFieldChange: (stockId, _record, form) => {
+        if (form.getFieldValue("unit_value")) return {};
+        const price = Number(stockById[stockId]?.current_market_value);
+        if (!price) return {};
+        const unit_value = roundDecimal(price, 3, 15);
+        return { unit_value, ...computeDerived("unit_value", unit_value, form) };
+      },
+    },
+    {
+      title: "Platform",
+      dataIndex: "trading_platform",
+      key: "trading_platform",
+      inputType: "select",
+      defaultValue: tradeRepublicId,
+      required: true,
+      width: "10em",
+      align: "left",
+      options: platforms.map((p) => ({ value: p.id, label: p.name })),
+      render: (value, record) => record.trading_platform_name || value,
+    },
+    {
+      title: "User",
+      dataIndex: "user",
+      key: "user",
+      inputType: "select",
+      defaultValue: currentUserId,
+      required: false,
+      width: "7em",
+      align: "center",
+      options: allUsers.map((u) => ({ value: u.id, label: u.name })),
+      render: (_, record) => record.user_name || "",
+    },
+    {
+      title: "Quantity",
+      dataIndex: "quantity",
+      key: "quantity",
+      inputType: "number",
+      required: false,
+      width: "9em",
+      align: "right",
+      render: (value) => (value ? Number(value).toFixed(6) : ""),
+      onFieldChange: (val, _record, form) => computeDerived("quantity", val, form),
+    },
+    {
+      title: "Unit Value",
+      dataIndex: "unit_value",
+      key: "unit_value",
+      suffix: "€",
+      inputType: "number",
+      required: false,
+      width: "9em",
+      align: "right",
+      render: (value) => (value ? formatMoney(value, 3) : ""),
+      onFieldChange: (val, _record, form) => computeDerived("unit_value", val, form),
+    },
+    {
+      title: "Value",
+      dataIndex: "value",
+      key: "value",
+      inputType: "number",
+      suffix: "€",
+      required: false,
+      width: "9em",
+      align: "right",
+      render: (value, record) => {
+        const v =
+          record.unit_value && record.quantity
+            ? Number(record.unit_value) * Number(record.quantity)
+            : value;
+        return v ? formatMoney(v, 2) : "";
+      },
+      onFieldChange: (val, _record, form) => computeDerived("value", val, form),
+    },
+  ];
+
+  // Net cash the simulation moves into (BUY) / out of (SELL) the portfolio
+  const virtualSummaryRows = useMemo(() => {
+    if (!virtualMovements.length) return [];
+    const net = virtualMovements.reduce((acc, m) => {
+      const v = (Number(m.quantity) || 0) * (Number(m.unit_value) || 0);
+      if (m.action === "BUY") return acc + v;
+      if (m.action === "SELL") return acc - v;
+      return acc;
+    }, 0);
+    return [
+      {
+        label: "Net (buy − sell)",
+        columns: ["value"],
+        data: { value: formatMoney(net, 2) },
+        style: { backgroundColor: "#fafafa", fontWeight: "bold", borderTop: "2px solid #d9d9d9" },
+      },
+    ];
+  }, [virtualMovements, formatMoney]);
+
   // Use scaled data for sim columns when scale panel is open
-  const effectiveShowSim = scaleOpen ? !!scaledAllocation : showSim;
+  const effectiveShowSim = scaleOpen ? !!scaledAllocation : showSim && hasVirtual;
   const effectiveSimCountries = scaleOpen ? scaledAllocation?.countries : simCountries;
   const effectiveSimContinents = scaleOpen ? scaledAllocation?.continents : simContinents;
   const effectiveSimSectors = scaleOpen ? scaledAllocation?.sectors : simSectors;
+
+  // Asset distribution bar(s): current holdings, plus virtual / saving-plan mix when comparing
+  const planAssets = useMemo(() => {
+    if (!scaleOpen) return null;
+    // Same asset types the allocation is weighted on (ETF + STOCK)
+    const byName = {};
+    computedScaleRows.forEach((r) => {
+      const type = stockById[r.stock]?.stock_type;
+      if (type && type !== "ETF" && type !== "STOCK") return;
+      byName[r.stock_name] = (byName[r.stock_name] || 0) + (r.newValue || 0);
+    });
+    const total = Object.values(byName).reduce((a, b) => a + b, 0);
+    if (!total) return null;
+    return Object.entries(byName)
+      .map(([name, value]) => ({ name, value, percentage: (value / total) * 100 }))
+      .sort((a, b) => b.value - a.value);
+  }, [scaleOpen, computedScaleRows, stockById]);
+
+  const distributionBars = useMemo(() => {
+    const simItems = effectiveShowSim ? (scaleOpen ? planAssets : simAssets) : null;
+    // One colour per asset across both bars: current holdings first, then sim-only ones
+    const colorOf = {};
+    [...assets, ...(simItems || [])].forEach((a) => {
+      if (!(a.name in colorOf)) {
+        colorOf[a.name] = DISTRIBUTION_COLORS[Object.keys(colorOf).length % DISTRIBUTION_COLORS.length];
+      }
+    });
+    const withColors = (items) => items.map((a) => ({ ...a, color: colorOf[a.name] }));
+    if (!simItems?.length) return [{ items: withColors(assets) }];
+    return [
+      { label: "Current", items: withColors(assets) },
+      { label: scaleOpen ? "Saving plan" : "With virtual", items: withColors(simItems) },
+    ];
+  }, [assets, simAssets, planAssets, effectiveShowSim, scaleOpen]);
 
   const simCol = {
     title: "Sim %",
@@ -483,7 +735,7 @@ export default function ETFAllocation() {
           style={{ width: 200 }}
           value={syncStockId}
           onChange={(val) => setSyncStockId(val)}
-          options={stocks.map((s) => ({
+          options={etfStocks.map((s) => ({
             value: s.id,
             label: `${s.name}${s.last_etf_sync ? ` (${dayjs(s.last_etf_sync).format("DD.MM.YYYY")})` : ""}`,
           }))}
@@ -509,24 +761,52 @@ export default function ETFAllocation() {
           Scale
         </Button>
       </div>
-      {hasVirtual && !scaleOpen && (
-        <div style={{ marginBottom: 16, display: "flex", alignItems: "center", gap: 8 }}>
-          <Switch
-            checked={showSim}
-            onChange={(checked) => setShowSim(checked)}
-            size="small"
-          />
-          <span style={{ fontSize: 13, color: "#888" }}>Compare with virtual</span>
-        </div>
-      )}
       {lastSync && (
         <p style={{ color: "#888", fontSize: 12, marginTop: -8 }}>
           Last sync {dayjs(lastSync).fromNow()}
         </p>
       )}
+      <div style={{ display: "inline-block", marginBottom: 16 }}>
+        <EditableTable
+          columns={virtualColumns}
+          apiEndpoints={{
+            list: "nala/api/movements/",
+            create: "nala/api/movements/",
+            update: "nala/api/movements/",
+            delete: "nala/api/movements/",
+          }}
+          initialData={virtualMovements}
+          onDataChange={setVirtualMovements}
+          loading={virtualLoading}
+          showActions={true}
+          customSave={virtualCustomSave}
+          onSaveSuccess={handleVirtualChanged}
+          onDeleteSuccess={handleVirtualChanged}
+          permissions={{ canAdd: true, canEdit: true, canDelete: true }}
+          pagination={virtualMovements.length > 15}
+          summaryRows={virtualSummaryRows}
+          summaryLabelColumnIndex={0}
+          extraHeaderButtons={
+            <span style={{ fontWeight: 500, marginLeft: 4 }}>Virtual movements</span>
+          }
+          extraHeaderRight={
+            hasVirtual && !scaleOpen && (
+              <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <Switch
+                  checked={showSim}
+                  onChange={(checked) => setShowSim(checked)}
+                  size="small"
+                />
+                <span style={{ fontSize: 13, color: "#888" }}>Compare with virtual</span>
+              </span>
+            )
+          }
+        />
+      </div>
       <div style={{ display: "flex", gap: 24 }}>
         <div style={{ flex: 1 }}>
           <Spin spinning={loading}>
+            <AssetDistributionBar bars={distributionBars} />
             <Tabs
               defaultActiveKey="geography"
               items={[

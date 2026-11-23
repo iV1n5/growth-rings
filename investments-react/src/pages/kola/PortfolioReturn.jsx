@@ -5,6 +5,7 @@ import { LineChart, ChartsReferenceLine } from "@mui/x-charts";
 import ShowChartIcon from "@mui/icons-material/ShowChart";
 import { useUserFilter } from "../../hooks/userFilterContext";
 import { usePortfolioFilter } from "../../hooks/portfolioFilterContext";
+import ChartSideLegend from "../../components/layout/ChartSideLegend";
 
 const RANGES = [
   { label: "1M", months: 1 },
@@ -22,6 +23,11 @@ const TYPE_LABELS = {
   CRYPTO: "Crypto",
 };
 
+const fmtPct = (v) =>
+  v != null ? `${v.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} %` : "";
+const fmtSignedPct = (v) => `${v >= 0 ? "+" : ""}${fmtPct(v)}`;
+const pctColor = (v) => (v >= 0 ? "#52c41a" : "#f5222d");
+
 const COLORS = ["#1890ff", "#52c41a", "#faad14", "#f5222d", "#722ed1", "#13c2c2", "#eb2f96", "#fa8c16", "#2f54eb", "#a0d911"];
 
 export default function PortfolioReturn() {
@@ -37,6 +43,7 @@ export default function PortfolioReturn() {
   const [comparePlatforms, setComparePlatforms] = useState(false);
   const [showEvents, setShowEvents] = useState(true);
   const [normalizeMode, setNormalizeMode] = useState(false);
+  const [rebaseMode, setRebaseMode] = useState(false);
   const { userIdsParam } = useUserFilter();
   const { selectedPlatformIds, setSelectedPlatformIds, selectedStockIds, setSelectedStockIds } = usePortfolioFilter();
 
@@ -199,8 +206,19 @@ export default function PortfolioReturn() {
     return Math.max(selectionStartIdx, idx === -1 ? 0 : idx);
   }, [allDates, range, selectionStartIdx]);
 
+  // Shift a visible series so its first value is 0: shows how much the % changed within the period
+  const rebase = useCallback((series) => {
+    if (!rebaseMode) return series;
+    const base = series.find((v) => v != null);
+    if (base == null) return series;
+    return series.map((v) => (v != null ? Math.round((v - base) * 100) / 100 : null));
+  }, [rebaseMode]);
+
   const dates = allDates.slice(rangeStartIdx, selectionEndIdx);
-  const returns = allReturns.slice(rangeStartIdx, selectionEndIdx);
+  const returns = useMemo(
+    () => rebase(allReturns.slice(rangeStartIdx, selectionEndIdx)),
+    [rebase, allReturns, rangeStartIdx, selectionEndIdx],
+  );
 
   // Map world events to the closest available date in the visible range
   const visibleEvents = useMemo(() => {
@@ -224,45 +242,66 @@ export default function PortfolioReturn() {
   const zeroStop = ((maxVal - 0) / range_) * 100;
 
   // Build chart series
-  const isCompareMode = (compareAssets && perStockReturns.length > 0) || (comparePlatforms && perPlatformReturns.length > 0) || (compareAssets && comparePlatforms && perStockPlatformReturns.length > 0);
+  // Compare mode: one line per item, ranked by where it ends up in the visible range.
+  // Colours are assigned before sorting so each item keeps its colour.
+  const compareLines = useMemo(() => {
+    let items = null;
+    if (compareAssets && comparePlatforms && perStockPlatformReturns.length > 0) items = perStockPlatformReturns;
+    else if (compareAssets && perStockReturns.length > 0) items = perStockReturns;
+    else if (comparePlatforms && perPlatformReturns.length > 0) items = perPlatformReturns;
+    if (!items) return [];
+    return items
+      .map((item, idx) => {
+        const data = rebase(item.returns.slice(rangeStartIdx, selectionEndIdx));
+        return {
+          key: idx,
+          name: item.name,
+          color: COLORS[idx % COLORS.length],
+          data,
+          last: [...data].reverse().find((v) => v != null) ?? null,
+        };
+      })
+      .sort((a, b) => (b.last ?? -Infinity) - (a.last ?? -Infinity));
+  }, [compareAssets, comparePlatforms, perStockPlatformReturns, perStockReturns, perPlatformReturns, rangeStartIdx, selectionEndIdx, rebase]);
+
+  const isCompareMode = compareLines.length > 0;
   const chartSeries = useMemo(() => {
-    const fmtPct = (v) => v != null ? `${v.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} %` : "";
-    if (compareAssets && comparePlatforms && perStockPlatformReturns.length > 0) {
-      return perStockPlatformReturns.map((sp, idx) => ({
-        data: sp.returns.slice(rangeStartIdx),
-        label: sp.name,
+    if (compareLines.length > 0) {
+      return compareLines.map((line) => ({
+        data: line.data,
+        label: line.name,
         showMark: false,
-        color: COLORS[idx % COLORS.length],
-        valueFormatter: fmtPct,
-      }));
-    }
-    if (compareAssets && perStockReturns.length > 0) {
-      return perStockReturns.map((s, idx) => ({
-        data: s.returns.slice(rangeStartIdx),
-        label: s.name,
-        showMark: false,
-        color: COLORS[idx % COLORS.length],
-        valueFormatter: fmtPct,
-      }));
-    }
-    if (comparePlatforms && perPlatformReturns.length > 0) {
-      return perPlatformReturns.map((p, idx) => ({
-        data: p.returns.slice(rangeStartIdx),
-        label: p.name,
-        showMark: false,
-        color: COLORS[idx % COLORS.length],
+        color: line.color,
         valueFormatter: fmtPct,
       }));
     }
     return [{
       data: returns,
-      label: "Return %",
+      label: "Total",
       area: true,
       showMark: false,
       color: "url(#returnLineGradient)",
       valueFormatter: fmtPct,
     }];
-  }, [compareAssets, comparePlatforms, perStockPlatformReturns, perStockReturns, perPlatformReturns, returns, rangeStartIdx]);
+  }, [compareLines, returns]);
+
+  const legendItems = isCompareMode
+    ? compareLines.map((line) => ({
+        key: line.key,
+        name: line.name,
+        color: line.color,
+        value: line.last != null ? fmtSignedPct(line.last) : null,
+        valueColor: line.last != null ? pctColor(line.last) : undefined,
+      }))
+    : currentReturn != null
+      ? [{
+          key: "total",
+          name: "Total",
+          color: pctColor(currentReturn),
+          value: fmtSignedPct(currentReturn),
+          valueColor: pctColor(currentReturn),
+        }]
+      : [];
 
   return (
     <div>
@@ -316,11 +355,17 @@ export default function PortfolioReturn() {
           <Switch checked={normalizeMode} onChange={setNormalizeMode} size="small" />
           <span style={{ fontSize: 13, color: "#888" }}>Normalized</span>
         </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          <Switch checked={rebaseMode} onChange={setRebaseMode} size="small" />
+          <span style={{ fontSize: 13, color: "#888" }}>Start at 0</span>
+        </div>
         </div>
       </div>
       <Spin spinning={loading}>
         {dates.length > 0 && returns.length > 0 && effectiveIds.length > 0 ? (
           <>
+          <div style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
           <LineChart
             height={480}
             series={chartSeries}
@@ -345,8 +390,7 @@ export default function PortfolioReturn() {
             }]}
             grid={{ horizontal: true }}
             tooltip={{ trigger: "axis" }}
-            hideLegend={!isCompareMode}
-            slotProps={isCompareMode ? { legend: { position: { vertical: "bottom", horizontal: "middle" }, padding: 0 } } : {}}
+            hideLegend
             sx={isCompareMode ? {
               "& .MuiLineElement-root": { strokeWidth: 2 },
               "& .MuiChartsGrid-horizontalLine": { stroke: "#e0e0e0", strokeWidth: 0.5 },
@@ -389,17 +433,9 @@ export default function PortfolioReturn() {
               />
             ))}
           </LineChart>
-          {!isCompareMode && currentReturn !== null && (
-            <div style={{ textAlign: "center", marginTop: 8 }}>
-              <span style={{ color: currentReturn >= 0 ? "#52c41a" : "#f5222d", fontSize: 13 }}>
-                Current:{" "}
-                <strong>
-                  {currentReturn >= 0 ? "+" : ""}
-                  {currentReturn.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} %
-                </strong>
-              </span>
-            </div>
-          )}
+          </div>
+          <ChartSideLegend items={legendItems} />
+          </div>
           </>
         ) : (
           !loading && (

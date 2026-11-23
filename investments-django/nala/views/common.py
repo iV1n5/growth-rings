@@ -1041,7 +1041,11 @@ class BulkInvestView(APIView):
 
 
 def _compute_allocation(exclude_virtual=True, user_ids=None):
-    """Compute weighted country/sector/continent allocation across portfolio."""
+    """Compute weighted country/sector/continent allocation across portfolio.
+
+    Returns (countries, sectors, continents, assets) where `assets` is the
+    per-holding value/weight the allocation is weighted by.
+    """
     from nala.country_data import get_country_code, get_continent
 
     all_stocks = Stock.objects.filter(stock_type__in=["ETF", "STOCK"])
@@ -1075,7 +1079,22 @@ def _compute_allocation(exclude_virtual=True, user_ids=None):
 
     total_value = sum(v for _, v in stock_values.values())
     if total_value <= 0:
-        return [], [], []
+        return [], [], [], []
+
+    assets = sorted(
+        [
+            {
+                "id": stock.id,
+                "name": stock.name or stock.ticker,
+                "stock_type": stock.stock_type,
+                "value": round(value, 2),
+                "percentage": round(value / total_value * 100, 2),
+            }
+            for stock, value in stock_values.values()
+        ],
+        key=lambda a: a["value"],
+        reverse=True,
+    )
 
     country_weighted = {}
     country_stocks = {}  # country -> [{name, value, percentage}]
@@ -1204,13 +1223,13 @@ def _compute_allocation(exclude_virtual=True, user_ids=None):
         reverse=True,
     )
 
-    return countries, sectors, continents
+    return countries, sectors, continents, assets
 
 
 class ETFAllocationView(APIView):
     def get(self, request):
         user_ids = _parse_user_ids(request)
-        countries, sectors, continents = _compute_allocation(
+        countries, sectors, continents, assets = _compute_allocation(
             exclude_virtual=True, user_ids=user_ids
         )
 
@@ -1227,6 +1246,7 @@ class ETFAllocationView(APIView):
             "countries": countries,
             "sectors": sectors,
             "continents": continents,
+            "assets": assets,
             "last_sync": last_sync,
         }
 
@@ -1235,12 +1255,13 @@ class ETFAllocationView(APIView):
             Movement.objects.filter(virtual=True), user_ids
         ).exists()
         if has_virtual:
-            sim_countries, sim_sectors, sim_continents = _compute_allocation(
-                exclude_virtual=False, user_ids=user_ids
+            sim_countries, sim_sectors, sim_continents, sim_assets = (
+                _compute_allocation(exclude_virtual=False, user_ids=user_ids)
             )
             result["sim_countries"] = sim_countries
             result["sim_sectors"] = sim_sectors
             result["sim_continents"] = sim_continents
+            result["sim_assets"] = sim_assets
             result["has_virtual"] = True
 
         return Response(result, status=status.HTTP_200_OK)

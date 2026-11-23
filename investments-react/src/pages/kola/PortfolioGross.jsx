@@ -5,6 +5,7 @@ import { LineChart, ChartsReferenceLine } from "@mui/x-charts";
 import ShowChartIcon from "@mui/icons-material/ShowChart";
 import { useUserFilter } from "../../hooks/userFilterContext";
 import { usePortfolioFilter } from "../../hooks/portfolioFilterContext";
+import ChartSideLegend from "../../components/layout/ChartSideLegend";
 
 const RANGES = [
   { label: "1M", months: 1 },
@@ -21,6 +22,12 @@ const TYPE_LABELS = {
   ETC: "ETC",
   CRYPTO: "Crypto",
 };
+
+const fmtEur = (v) =>
+  v.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmtGross = (v) => (v != null ? `€ ${fmtEur(v)}` : "");
+const fmtSignedGross = (v) => `${v >= 0 ? "+" : "-"}€ ${fmtEur(Math.abs(v))}`;
+const valueColor = (v) => (v >= 0 ? "#52c41a" : "#f5222d");
 
 const COLORS = ["#1890ff", "#52c41a", "#faad14", "#f5222d", "#722ed1", "#13c2c2", "#eb2f96", "#fa8c16", "#2f54eb", "#a0d911"];
 
@@ -211,47 +218,68 @@ export default function PortfolioGross() {
   const range_ = maxVal - minVal || 1;
   const zeroStop = ((maxVal - 0) / range_) * 100;
 
-  const isCompareMode = (compareAssets && perStockValues.length > 0) || (comparePlatforms && perPlatformValues.length > 0) || (compareAssets && comparePlatforms && perStockPlatformValues.length > 0);
+  // Compare mode: one line per item, ranked by where it ends up in the visible range.
+  // Colours are assigned before sorting so each item keeps its colour.
+  const compareLines = useMemo(() => {
+    let items = null;
+    if (compareAssets && comparePlatforms && perStockPlatformValues.length > 0) items = perStockPlatformValues;
+    else if (compareAssets && perStockValues.length > 0) items = perStockValues;
+    else if (comparePlatforms && perPlatformValues.length > 0) items = perPlatformValues;
+    if (!items) return [];
+    return items
+      .map((item, idx) => {
+        const data = item.values.slice(rangeStartIdx, selectionEndIdx);
+        return {
+          key: idx,
+          name: item.name,
+          color: COLORS[idx % COLORS.length],
+          data,
+          last: [...data].reverse().find((v) => v != null) ?? null,
+        };
+      })
+      .sort((a, b) => (b.last ?? -Infinity) - (a.last ?? -Infinity));
+  }, [compareAssets, comparePlatforms, perStockPlatformValues, perStockValues, perPlatformValues, rangeStartIdx, selectionEndIdx]);
+
+  const isCompareMode = compareLines.length > 0;
 
   // Build chart series
-  const fmtGross = (v) => v != null ? `€ ${v.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "";
   const chartSeries = useMemo(() => {
-    if (compareAssets && comparePlatforms && perStockPlatformValues.length > 0) {
-      return perStockPlatformValues.map((sp, idx) => ({
-        data: sp.values.slice(rangeStartIdx, selectionEndIdx),
-        label: sp.name,
+    if (compareLines.length > 0) {
+      return compareLines.map((line) => ({
+        data: line.data,
+        label: line.name,
         showMark: false,
-        color: COLORS[idx % COLORS.length],
-        valueFormatter: fmtGross,
-      }));
-    }
-    if (compareAssets && perStockValues.length > 0) {
-      return perStockValues.map((s, idx) => ({
-        data: s.values.slice(rangeStartIdx, selectionEndIdx),
-        label: s.name,
-        showMark: false,
-        color: COLORS[idx % COLORS.length],
-        valueFormatter: fmtGross,
-      }));
-    }
-    if (comparePlatforms && perPlatformValues.length > 0) {
-      return perPlatformValues.map((p, idx) => ({
-        data: p.values.slice(rangeStartIdx, selectionEndIdx),
-        label: p.name,
-        showMark: false,
-        color: COLORS[idx % COLORS.length],
+        color: line.color,
         valueFormatter: fmtGross,
       }));
     }
     return [{
       data: values,
-      label: "Interest €",
+      label: "Total",
       area: true,
       showMark: false,
       color: "url(#grossLineGradient)",
       valueFormatter: fmtGross,
     }];
-  }, [compareAssets, comparePlatforms, perStockPlatformValues, perStockValues, perPlatformValues, values, rangeStartIdx, selectionEndIdx]);
+  }, [compareLines, values]);
+
+  const legendItems = isCompareMode
+    ? compareLines.map((line) => ({
+        key: line.key,
+        name: line.name,
+        color: line.color,
+        value: line.last != null ? fmtSignedGross(line.last) : null,
+        valueColor: line.last != null ? valueColor(line.last) : undefined,
+      }))
+    : currentValue != null
+      ? [{
+          key: "total",
+          name: "Total",
+          color: valueColor(currentValue),
+          value: fmtSignedGross(currentValue),
+          valueColor: valueColor(currentValue),
+        }]
+      : [];
 
   return (
     <div>
@@ -306,6 +334,8 @@ export default function PortfolioGross() {
       <Spin spinning={loading}>
         {dates.length > 0 && values.length > 0 && effectiveIds.length > 0 ? (
           <>
+          <div style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
           <LineChart
             key={`${compareAssets}-${comparePlatforms}`}
             height={480}
@@ -330,12 +360,8 @@ export default function PortfolioGross() {
               valueFormatter: (v) => `€ ${v.toLocaleString("it-IT")}`,
             }]}
             grid={{ horizontal: true }}
-            hideLegend={!isCompareMode}
+            hideLegend
             tooltip={{ trigger: "axis" }}
-            slotProps={isCompareMode
-              ? { legend: { position: { vertical: "bottom", horizontal: "middle" }, padding: 0 } }
-              : {}
-            }
             sx={isCompareMode ? {
               "& .MuiLineElement-root": { strokeWidth: 2 },
               "& .MuiChartsGrid-horizontalLine": { stroke: "#e0e0e0", strokeWidth: 0.5 },
@@ -378,16 +404,9 @@ export default function PortfolioGross() {
               />
             ))}
           </LineChart>
-          {!isCompareMode && currentValue !== null && (
-            <div style={{ textAlign: "center", marginTop: 8 }}>
-              <span style={{ color: currentValue >= 0 ? "#52c41a" : "#f5222d", fontSize: 13 }}>
-                Current:{" "}
-                <strong>
-                  {currentValue >= 0 ? "+" : "-"}€ {Math.abs(currentValue).toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </strong>
-              </span>
-            </div>
-          )}
+          </div>
+          <ChartSideLegend items={legendItems} />
+          </div>
           </>
         ) : (
           !loading && (

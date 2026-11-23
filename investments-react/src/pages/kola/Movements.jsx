@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback, useEffect, useRef } from "react";
+import React, { useState, useMemo, useCallback, useEffect } from "react";
 import { EditableTable } from "../../components/tables";
 import axiosService from "../../helpers/axios";
 import {
@@ -12,6 +12,7 @@ import PlaylistAddIcon from "@mui/icons-material/PlaylistAdd";
 import SwapHorizIcon from "@mui/icons-material/SwapHoriz";
 import { usePrivacy } from "../../hooks/privacyContext";
 import { useUserFilter } from "../../hooks/userFilterContext";
+import { roundDecimal, useMovementValueDerivation } from "../../hooks/useMovementValueDerivation";
 
 const API_ENDPOINTS = {
   list: "nala/api/movements/",
@@ -21,35 +22,6 @@ const API_ENDPOINTS = {
 };
 
 const BULK_INVEST_API = "nala/api/bulk-invest/";
-
-// Round to at most `decimals` decimal places and at most `maxDigits` total digits
-function roundDecimal(value, decimals, maxDigits) {
-  let rounded = Number(value.toFixed(decimals));
-  const intDigits = Math.floor(Math.abs(rounded) || 0).toString().length;
-  const allowedDecimals = Math.max(0, maxDigits - intDigits);
-  if (allowedDecimals < decimals) {
-    rounded = Number(rounded.toFixed(allowedDecimals));
-  }
-  return rounded;
-}
-
-// Pure helper: compute a derived field from the other two
-// Backend constraints: quantity(15,6) unit_value(15,3) value(UI-only, 2dp)
-function computeTripleField(target, vals) {
-  const q = Number(vals.quantity);
-  const uv = Number(vals.unit_value);
-  const v = Number(vals.value);
-  switch (target) {
-    case "quantity":
-      return uv ? { quantity: roundDecimal(v / uv, 6, 15) } : {};
-    case "unit_value":
-      return q ? { unit_value: roundDecimal(v / q, 3, 15) } : {};
-    case "value":
-      return q && uv ? { value: roundDecimal(q * uv, 2, 15) } : {};
-    default:
-      return {};
-  }
-}
 
 export default function Movements() {
   const [data, setData] = useState([]);
@@ -70,52 +42,7 @@ export default function Movements() {
   const { formatMoney } = usePrivacy();
   const { effectiveUserIds, currentUserId, users: allUsers } = useUserFilter();
 
-  // Tracks which of quantity/unit_value/value the user last manually edited (max 2).
-  // When all three fields have values, the field NOT in this list is the one we overwrite.
-  const editOrder = useRef([]);
-
-  const computeDerived = useCallback((changedField, newValue, form) => {
-    const tripleFields = ["quantity", "unit_value", "value"];
-
-    // If user cleared the field, remove from edit order
-    if (newValue === null || newValue === undefined || newValue === "" || Number(newValue) === 0) {
-      editOrder.current = editOrder.current.filter((f) => f !== changedField);
-      return {};
-    }
-
-    // Update edit order: move changedField to most-recent position
-    editOrder.current = editOrder.current.filter((f) => f !== changedField);
-    editOrder.current.push(changedField);
-    if (editOrder.current.length > 2) editOrder.current.shift();
-
-    // Gather current values, using the new value for the changed field
-    const vals = {};
-    for (const f of tripleFields) {
-      vals[f] = f === changedField ? newValue : form.getFieldValue(f);
-    }
-
-    // Which of the OTHER two fields have values?
-    const others = tripleFields.filter((f) => f !== changedField);
-    const filledOthers = others.filter((f) => vals[f] && Number(vals[f]) !== 0);
-
-    if (filledOthers.length === 0) return {};
-
-    if (filledOthers.length === 1) {
-      // Only one other field filled — compute the missing one (no ambiguity)
-      const missing = others.find((f) => !filledOthers.includes(f));
-      return computeTripleField(missing, vals);
-    }
-
-    // Both other fields are filled — decide which to overwrite using editOrder
-    const candidates = tripleFields.filter((f) => !editOrder.current.includes(f));
-    if (candidates.length === 1) {
-      return computeTripleField(candidates[0], vals);
-    }
-
-    // Fallback (editOrder has only 1 entry): prefer overwriting quantity > value > unit_value
-    const target = ["quantity", "value", "unit_value"].find((f) => candidates.includes(f));
-    return computeTripleField(target, vals);
-  }, []);
+  const { computeDerived, resetEditOrder } = useMovementValueDerivation();
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -480,10 +407,10 @@ export default function Movements() {
     delete savedRecord.value;
 
     // Reset edit order for next row
-    editOrder.current = [];
+    resetEditOrder();
 
     return savedRecord;
-  }, [currentUserId, allUsers]);
+  }, [currentUserId, allUsers, resetEditOrder]);
 
   const filteredData = useMemo(() => {
     if (virtualFilter === "virtual") return data.filter((r) => r.virtual);

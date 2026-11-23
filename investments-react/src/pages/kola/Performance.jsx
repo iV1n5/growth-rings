@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useCallback, useEffect } from "react";
 import { EditableTable } from "../../components/tables";
 import ToolTipIcon from "../../components/layout/ToolTipIcon";
+import AssetDistributionBar, { DISTRIBUTION_COLORS } from "../../components/layout/AssetDistributionBar";
 
 import axiosService from "../../helpers/axios";
 import {
@@ -9,7 +10,7 @@ import {
   createDateSorter,
 } from "../../utils";
 import dayjs from "dayjs";
-import { Switch, Tag, Tooltip, Typography } from "antd";
+import { Switch, Tag, Typography } from "antd";
 import { SparkLineChart } from "@mui/x-charts";
 import { usePrivacy } from "../../hooks/privacyContext";
 import { useUserFilter } from "../../hooks/userFilterContext";
@@ -24,11 +25,6 @@ const TAG_COLORS = {
   CRYPTO: "geekblue",
   SAVINGS: "purple",
 };
-
-const STOCK_COLORS = [
-  "#52c41a", "#1677ff", "#faad14", "#722ed1", "#eb2f96",
-  "#13c2c2", "#fa541c", "#2f54eb", "#a0d911", "#fa8c16",
-];
 
 const API_ENDPOINTS = {
   list: "nala/api/performance/",
@@ -91,7 +87,7 @@ export default function Performance() {
         name,
         value,
         percentage: (value / filteredTotal) * 100,
-        color: STOCK_COLORS[index % STOCK_COLORS.length],
+        color: DISTRIBUTION_COLORS[index % DISTRIBUTION_COLORS.length],
       }))
       .sort((a, b) => b.value - a.value);
   }, [data, totalCurrentValueNeat]);
@@ -624,35 +620,7 @@ export default function Performance() {
           <span style={{ fontSize: 13, color: "#888" }}>Include Virtuals</span>
         </span>
       </div>
-      {distribution.length > 0 && (
-        <div style={{ marginBottom: 24 }}>
-          <div style={{ display: "flex", borderRadius: 6, overflow: "hidden", height: 24 }}>
-            {distribution.map((item) => (
-              <Tooltip
-                key={item.name}
-                title={`${item.name}: ${formatMoney(item.value, 2)} (${formatNumber(item.percentage, 1)}%)`}
-              >
-                <div
-                  style={{
-                    width: `${item.percentage}%`,
-                    backgroundColor: item.color,
-                    height: "100%",
-                    transition: "width 0.3s",
-                  }}
-                />
-              </Tooltip>
-            ))}
-          </div>
-          <div style={{ display: "flex", gap: 16, marginTop: 8, flexWrap: "wrap" }}>
-            {distribution.map((item) => (
-              <div key={item.name} style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                <div style={{ width: 12, height: 12, borderRadius: 2, backgroundColor: item.color }} />
-                <span>{item.name} {formatNumber(item.percentage, 1)}%</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+      <AssetDistributionBar bars={[{ items: distribution }]} />
       <EditableTable
         columns={columns}
         apiEndpoints={{

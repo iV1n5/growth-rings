@@ -153,6 +153,9 @@ class MovementViewSet(viewsets.ModelViewSet):
                 qs = qs.filter(user_id__in=user_ids)
             except ValueError:
                 pass
+        virtual = self.request.query_params.get("virtual", "").lower()
+        if virtual in ("true", "false"):
+            qs = qs.filter(virtual=virtual == "true")
         return qs
 
 
