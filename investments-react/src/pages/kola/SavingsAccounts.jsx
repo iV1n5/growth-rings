@@ -67,12 +67,15 @@ export default function SavingsAccounts() {
     return formValues;
   }, []);
 
-  // Convert percentage from display (4.5) to decimal (0.045) when saving
+  // Convert percentage from display (4.5) to decimal (0.045) when saving.
+  // Round to 4 decimals (the model's decimal_places): plain float division
+  // gives e.g. 2.9 / 100 = 0.028999999999999998, which DRF rejects.
   const customSave = useCallback((record) => {
     const savedRecord = { ...record };
     if (savedRecord.yearly_interest_percentage != null) {
-      savedRecord.yearly_interest_percentage =
-        Number(savedRecord.yearly_interest_percentage) / 100;
+      savedRecord.yearly_interest_percentage = Number(
+        (Number(savedRecord.yearly_interest_percentage) / 100).toFixed(4)
+      );
     }
     return savedRecord;
   }, []);
