@@ -488,3 +488,116 @@ class BondCouponStep(models.Model):
 
     def __str__(self):
         return f"{self.bond.isin} #{self.ordinal}: {self.periods}p @ {self.coupon_rate}%"
+
+
+class MarketBond(models.Model):
+    """
+    A bond quoted on Borsa Italiana (MOT / EuroTLX) as of the last market sync
+    (see nala/bond_market.py) — the bond screener's universe. Not the user's
+    catalog (Bond): the whole table is replaced on every sync.
+
+    The `cf_*` fields are the source's projected cash flows for a purchase of
+    CASHFLOW_NOMINAL settled on `settlement_date` at today's price; they feed
+    bond_math.project_bond_purchase so the screener's net yield uses exactly
+    the BondPerformance formula.
+    """
+
+    class IssuerType(models.TextChoices):
+        GOVERNMENT = "GOV", "Government"
+        SUPRANATIONAL = "SUPRA", "Supranational"
+        CORPORATE = "CORP", "Corporate"
+
+    isin = models.CharField(max_length=12, unique=True)
+    # simpletoolsforinvestors.eu internal id — builds the details.php link.
+    source_id = models.IntegerField(blank=True, null=True)
+    description = models.CharField(max_length=200)
+    currency = models.CharField(max_length=3)
+    maturity_date = models.DateField()
+    issuer_code = models.CharField(max_length=50, blank=True, default="")
+    # For government bonds this is the country (e.g. "Romania").
+    issuer_name = models.CharField(max_length=200, blank=True, default="")
+    issuer_type = models.CharField(max_length=5, choices=IssuerType.choices)
+    rating_sp = models.CharField(max_length=10, blank=True, default="")
+    rating_moodys = models.CharField(max_length=10, blank=True, default="")
+    rating_fitch = models.CharField(max_length=10, blank=True, default="")
+    min_lot = models.DecimalField(max_digits=15, decimal_places=2, blank=True, null=True)
+    seniority = models.CharField(max_length=20, blank=True, default="")  # Senior / T2 / Junior
+    # Comma-separated Borsa Italiana markets, MOT first (e.g. "MOT,EUROTLX").
+    markets = models.CharField(max_length=50, blank=True, default="")
+    price = models.DecimalField(max_digits=12, decimal_places=4, blank=True, null=True)
+    # LP = last traded price, RP = reference price (no trades today).
+    price_type = models.CharField(max_length=4, blank=True, default="")
+    volume = models.DecimalField(max_digits=18, decimal_places=2, blank=True, null=True)
+    # 0–4, the source's liquidity score from average traded volume.
+    volume_rating = models.PositiveSmallIntegerField(blank=True, null=True)
+    coupon_rate = models.DecimalField(max_digits=8, decimal_places=4, blank=True, null=True)  # current, annual %
+    coupon_frequency = models.PositiveSmallIntegerField(blank=True, null=True)  # 0 = zero coupon
+    issue_date = models.DateField(blank=True, null=True)
+    issue_price = models.DecimalField(max_digits=10, decimal_places=4, blank=True, null=True)
+    redemption_price = models.DecimalField(max_digits=10, decimal_places=4, blank=True, null=True)
+    tax_rate = models.DecimalField(max_digits=5, decimal_places=4, blank=True, null=True)
+    # The source's own figures (yield-to-maturity = coupons reinvested), kept
+    # for comparison with our no-reinvestment net yield.
+    source_gross_ytm = models.DecimalField(max_digits=10, decimal_places=4, blank=True, null=True)
+    source_net_ytm = models.DecimalField(max_digits=10, decimal_places=4, blank=True, null=True)
+    duration = models.DecimalField(max_digits=8, decimal_places=2, blank=True, null=True)
+    # Cash-flow projection inputs (per CASHFLOW_NOMINAL); null = the source
+    # publishes no cash flows for this bond, so no net yield.
+    settlement_date = models.DateField(blank=True, null=True)
+    cf_purchase_price = models.DecimalField(max_digits=12, decimal_places=4, blank=True, null=True)
+    cf_accrued = models.DecimalField(max_digits=15, decimal_places=2, blank=True, null=True)
+    cf_commission = models.DecimalField(max_digits=15, decimal_places=2, blank=True, null=True)
+    cf_coupons_gross = models.DecimalField(max_digits=15, decimal_places=2, blank=True, null=True)
+    # [["YYYY-MM-DD", gross amount], ...] — future coupons; drives step-up
+    # detection and the catalog's coupon steps.
+    cf_coupons = models.JSONField(blank=True, null=True)
+    reference_date = models.DateField()
+    synced_at = models.DateTimeField()
+
+    CASHFLOW_NOMINAL = Decimal("10000")
+
+    class Meta:
+        ordering = ["maturity_date"]
+
+    def __str__(self):
+        return f"{self.isin} {self.description}"
+
+
+class MarketBondSync(models.Model):
+    """One run of the market-bond sync — the latest successful one dates the
+    screener's data; failed runs keep their error message."""
+
+    started_at = models.DateTimeField(auto_now_add=True)
+    finished_at = models.DateTimeField(blank=True, null=True)
+    source = models.CharField(max_length=50, default="simpletoolsforinvestors")
+    success = models.BooleanField(default=False)
+    reference_date = models.DateField(blank=True, null=True)  # the source's data date
+    bonds_count = models.IntegerField(default=0)
+    message = models.TextField(blank=True, default="")
+    # {"yields": url, "cashflows": url, "listing": url} — where each export was
+    # found; the next sync tries these first and only rediscovers on a miss.
+    export_urls = models.JSONField(blank=True, null=True)
+    triggered_by = models.ForeignKey(
+        "User", on_delete=models.SET_NULL, blank=True, null=True
+    )
+
+    class Meta:
+        ordering = ["-started_at"]
+
+
+class UserPreference(models.Model):
+    """Per-user UI state that should follow the user across devices (e.g. the
+    bond screener's filters). `value` is opaque JSON owned by the frontend."""
+
+    user = models.ForeignKey(
+        "User", on_delete=models.CASCADE, related_name="preferences"
+    )
+    key = models.CharField(max_length=100)
+    value = models.JSONField(blank=True, null=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = ("user", "key")
+
+    def __str__(self):
+        return f"{self.user} · {self.key}"

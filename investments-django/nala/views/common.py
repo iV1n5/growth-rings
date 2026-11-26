@@ -22,6 +22,7 @@ from ..models import (
     BondPurchase,
 )
 from ..serializers import MovementSerializer
+from ..bond_math import project_bond_purchase
 
 
 def _parse_user_ids(request):
@@ -451,127 +452,35 @@ class BondPerformanceView(APIView):
             duration_display = f"{delta.years}y {delta.months}m {delta.days}d"
             total_months = (end.year - start.year) * 12 + (end.month - start.month)
 
-            cash_paid_clean = p.cash_paid_clean
-            accrued = p.accrued_interest_paid or Decimal("0")
-            commission = p.commission or Decimal("0")
-            total_invested = cash_paid_clean + accrued + commission
-            redemption_value = p.redemption_value
-            capital_gain = redemption_value - cash_paid_clean
-
             # Future coupon projection (handles fixed, zero, and step-up bonds)
             # — single source of truth on the model.
             coupons_remaining, coupons_gross = p.remaining_coupons()
 
             tax_rate = bond.tax_rate
-            # Italian fiscal model: accrued offsets the first coupon's
-            # taxable amount.
-            taxable_coupons = max(Decimal("0"), coupons_gross - accrued)
-            tax_on_coupons = taxable_coupons * tax_rate
-
-            # Italian fiscal split for the gain on the principal:
-            #   "disaggio di emissione" (= redemption_price − issue_price)
-            #   accrues linearly issue_date → maturity_date and is taxed as
-            #   coupon-like income for the buyer over their holding period.
-            #   The residual gain = fiscal_value_at_purchase − purchase_price
-            #   is the "pure" capital gain (or loss, if negative — losses
-            #   produce no tax).
-            # If issue_date is missing or issue_price == redemption_price we
-            # fall back to the simple model (all gain treated as capital).
-            buyer_disaggio = Decimal("0")
-            full_disaggio = Decimal("0")  # total issue discount over the life
-            pure_capital_gain = capital_gain
-            if (
-                bond.issue_date is not None
-                and bond.issue_price != bond.redemption_price
-            ):
-                full_disaggio = (
-                    (bond.redemption_price - bond.issue_price)
-                    * p.nominal_amount
-                    / Decimal("100")
-                )
-                total_days = (bond.maturity_date - bond.issue_date).days
-                buyer_days = (bond.maturity_date - start).days
-                if total_days > 0 and buyer_days > 0:
-                    fiscal_value = bond.issue_price + (
-                        bond.redemption_price - bond.issue_price
-                    ) * Decimal(total_days - buyer_days) / Decimal(total_days)
-                    buyer_disaggio = (
-                        (bond.redemption_price - fiscal_value)
-                        * p.nominal_amount
-                        / Decimal("100")
-                    )
-                    pure_capital_gain = (
-                        (fiscal_value - p.purchase_price)
-                        * p.nominal_amount
-                        / Decimal("100")
-                    )
-
-            tax_on_disaggio = max(Decimal("0"), buyer_disaggio) * tax_rate
-            tax_on_capital = max(Decimal("0"), pure_capital_gain) * tax_rate
-            tax_value = tax_on_coupons + tax_on_disaggio + tax_on_capital
-
-            # The issue discount ("disaggio di emissione") is taxed as interest:
-            # the whole discount's tax is debited at maturity ("addebito"), while
-            # the slice that accrued before purchase is credited at purchase
-            # ("credito"). They net to tax_on_disaggio.
-            disaggio_debit = max(Decimal("0"), full_disaggio) * tax_rate
-            disaggio_credit = disaggio_debit - tax_on_disaggio
-
-            # Display decomposition of the taxes:
-            #   tax_interest_gross = full coupon tax (pre-accrued-offset) +
-            #                        capital-gain tax. The disaggio is shown via
-            #                        its own debit/credit columns, not here.
-            #   accrued_tax_credit = coupon accrued rebate ("storno rateo").
-            # Net tax: tax_value == tax_interest_gross + disaggio_debit
-            #                       − accrued_tax_credit − disaggio_credit.
-            gross_coupon_tax = coupons_gross * tax_rate
-            accrued_tax_credit = gross_coupon_tax - tax_on_coupons
-            tax_interest_gross = gross_coupon_tax + tax_on_capital
-
-            # Net cash profit at maturity (vs. total_invested).
-            interest_value_gross = (
-                coupons_gross + redemption_value - total_invested
+            # The whole buy-and-hold projection (taxes, OID, net cost base,
+            # CAGR) lives in bond_math — shared with the bond screener.
+            proj = project_bond_purchase(
+                purchase_date=start,
+                maturity_date=end,
+                purchase_price=p.purchase_price,
+                nominal=p.nominal_amount,
+                accrued=p.accrued_interest_paid,
+                commission=p.commission,
+                coupons_gross=coupons_gross,
+                tax_rate=tax_rate,
+                issue_date=bond.issue_date,
+                issue_price=bond.issue_price,
+                redemption_price=bond.redemption_price,
             )
-            interest_value_net = interest_value_gross - tax_value
-            total_value_gross = total_invested + interest_value_gross
-
-            # Net measures use the cash actually withdrawn at purchase, net of
-            # the accrued tax rebate: invested + accrued − credit (the Italian
-            # "controvalore di regolamento"). Net € (final value) is that base
-            # grown by the net profit — identically nominal + coupons − gross
-            # tax − fee.
-            net_cost_base = cash_paid_clean + accrued - accrued_tax_credit
-            total_value_net = net_cost_base + interest_value_net
-
-            interest_pct_gross = (
-                (interest_value_gross / total_invested * 100)
-                if total_invested > 0
-                else Decimal("0")
-            )
-            interest_pct_net = (
-                (interest_value_net / net_cost_base * 100)
-                if net_cost_base > 0
-                else Decimal("0")
-            )
+            cash_paid_clean = proj["cash_paid_clean"]
+            accrued = proj["accrued"]
+            commission = proj["commission"]
 
             total_days = (end - start).days
             elapsed_days = (actual - start).days
             progress = (
                 round(elapsed_days / total_days * 100, 1) if total_days > 0 else 0.0
             )
-
-            # CAGR — annualized return assuming no reinvestment of coupons.
-            # Formula: (final_value / initial)^(1/years) − 1.
-            years = total_days / 365.25 if total_days > 0 else 0.0
-            yearly_return_gross = 0.0
-            yearly_return_net = 0.0
-            if years > 0 and total_invested > 0 and net_cost_base > 0:
-                ratio_g = 1 + float(interest_value_gross) / float(total_invested)
-                ratio_n = 1 + float(interest_value_net) / float(net_cost_base)
-                if ratio_g > 0:
-                    yearly_return_gross = (ratio_g ** (1 / years) - 1) * 100
-                if ratio_n > 0:
-                    yearly_return_net = (ratio_n ** (1 / years) - 1) * 100
 
             # User-facing gross block: pure coupon income (nominal × rate ×
             # periods), par value plus that income, the coupon yield over
@@ -597,7 +506,7 @@ class BondPerformanceView(APIView):
                     "duration_months": total_months,
                     "duration_display": duration_display,
                     "progress_percentage": progress,
-                    "amount": float(total_invested),
+                    "amount": float(proj["total_invested"]),
                     "nominal_amount": float(p.nominal_amount),
                     "cash_paid_clean": float(cash_paid_clean),
                     "accrued_interest_paid": float(accrued),
@@ -605,30 +514,30 @@ class BondPerformanceView(APIView):
                     "yearly_interest_percentage": float(bond.coupon_rate),
                     "coupon_frequency": bond.coupon_frequency,
                     "coupons_remaining": coupons_remaining,
-                    "interest_percentage_gross": float(interest_pct_gross),
-                    "yearly_return_gross": yearly_return_gross,
-                    "yearly_return_net": yearly_return_net,
-                    "interest_value_gross": float(interest_value_gross),
-                    "total_value_gross": float(total_value_gross),
+                    "interest_percentage_gross": float(proj["interest_pct_gross"]),
+                    "yearly_return_gross": proj["yearly_return_gross"],
+                    "yearly_return_net": proj["yearly_return_net"],
+                    "interest_value_gross": float(proj["interest_value_gross"]),
+                    "total_value_gross": float(proj["total_value_gross"]),
                     "gross_interest_euro": float(gross_interest_euro),
                     "gross_value": float(gross_value),
                     "gross_interest_pct": float(gross_interest_pct),
                     "market_value_delta": float(market_value_delta),
                     "tax_percentage": float(tax_rate * 100),
-                    "tax_value": float(tax_value),
-                    "tax_interest_gross": float(tax_interest_gross),
-                    "accrued_tax_credit": float(accrued_tax_credit),
-                    "tax_on_coupons": float(tax_on_coupons),
-                    "tax_on_disaggio": float(tax_on_disaggio),
-                    "tax_on_capital_gain": float(tax_on_capital),
-                    "disaggio_debit": float(disaggio_debit),
-                    "disaggio_credit": float(disaggio_credit),
-                    "buyer_disaggio": float(buyer_disaggio),
-                    "pure_capital_gain": float(pure_capital_gain),
-                    "net_cost_base": float(net_cost_base),
-                    "interest_percentage_net": float(interest_pct_net),
-                    "interest_value_net": float(interest_value_net),
-                    "total_value_net": float(total_value_net),
+                    "tax_value": float(proj["tax_value"]),
+                    "tax_interest_gross": float(proj["tax_interest_gross"]),
+                    "accrued_tax_credit": float(proj["accrued_tax_credit"]),
+                    "tax_on_coupons": float(proj["tax_on_coupons"]),
+                    "tax_on_disaggio": float(proj["tax_on_disaggio"]),
+                    "tax_on_capital_gain": float(proj["tax_on_capital"]),
+                    "disaggio_debit": float(proj["disaggio_debit"]),
+                    "disaggio_credit": float(proj["disaggio_credit"]),
+                    "buyer_disaggio": float(proj["buyer_disaggio"]),
+                    "pure_capital_gain": float(proj["pure_capital_gain"]),
+                    "net_cost_base": float(proj["net_cost_base"]),
+                    "interest_percentage_net": float(proj["interest_pct_net"]),
+                    "interest_value_net": float(proj["interest_value_net"]),
+                    "total_value_net": float(proj["total_value_net"]),
                 }
             )
 

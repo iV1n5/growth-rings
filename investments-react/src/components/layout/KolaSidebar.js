@@ -22,6 +22,7 @@ import WarningIcon from "@mui/icons-material/Warning";
 import DescriptionIcon from "@mui/icons-material/Description";
 import ReceiptLongIcon from "@mui/icons-material/ReceiptLong";
 import LockIcon from "@mui/icons-material/Lock";
+import TravelExploreIcon from "@mui/icons-material/TravelExplore";
 
 const { Sider } = Layout;
 
@@ -106,6 +107,12 @@ const items = [
     permission: "",
     label: "Bonds",
     children: [
+      {
+        key: "bonds-screener",
+        icon: <TravelExploreIcon />,
+        permission: "",
+        label: <Link to="/bondscreener/">Screener</Link>,
+      },
       {
         key: "bonds-catalog",
         icon: <CategoryIcon />,

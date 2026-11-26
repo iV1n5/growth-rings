@@ -1,5 +1,5 @@
 from django.urls import path, include
-from .views import PerformanceView, SavingsPerformanceView, BondPerformanceView, PortfolioView, BulkInvestView, ETFAllocationView, SyncETFAllocationsView, StockHistoryView, PortfolioReturnHistoryView, PortfolioGrossHistoryView, UsersListView, WidgetPortfolioReturnView
+from .views import PerformanceView, SavingsPerformanceView, BondPerformanceView, PortfolioView, BulkInvestView, ETFAllocationView, SyncETFAllocationsView, StockHistoryView, PortfolioReturnHistoryView, PortfolioGrossHistoryView, UsersListView, WidgetPortfolioReturnView, BondMarketView, BondMarketDetailView, BondMarketSyncView, BondMarketAddToCatalogView, UserPreferenceView
 
 from .routers import router
 
@@ -19,4 +19,9 @@ urlpatterns = [
     path("api/portfolio-gross-history/", PortfolioGrossHistoryView.as_view(), name="portfolio-gross-history"),
     path("api/users-list/", UsersListView.as_view(), name="users-list"),
     path("api/widget/portfolio-return/", WidgetPortfolioReturnView.as_view(), name="widget-portfolio-return"),
+    path("api/bond-market/", BondMarketView.as_view(), name="bond-market"),
+    path("api/bond-market/sync/", BondMarketSyncView.as_view(), name="bond-market-sync"),
+    path("api/bond-market/<str:isin>/", BondMarketDetailView.as_view(), name="bond-market-detail"),
+    path("api/bond-market/<str:isin>/add-to-catalog/", BondMarketAddToCatalogView.as_view(), name="bond-market-add-to-catalog"),
+    path("api/preferences/<slug:key>/", UserPreferenceView.as_view(), name="user-preference"),
 ]

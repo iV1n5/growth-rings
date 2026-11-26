@@ -18,3 +18,4 @@ export { default as WORLDEVENTS } from "./WorldEvents";
 export { default as BONDS } from "./Bonds";
 export { default as BONDPURCHASES } from "./BondPurchases";
 export { default as BONDPERFORMANCE } from "./BondPerformance";
+export { default as BONDSCREENER } from "./BondScreener";

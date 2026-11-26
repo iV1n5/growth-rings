@@ -281,6 +281,14 @@ export default function KolaContent() {
               </ProtectedRoute>
             }
           />
+          <Route
+            path="/bondscreener/"
+            element={
+              <ProtectedRoute>
+                <KolaPages.BONDSCREENER />
+              </ProtectedRoute>
+            }
+          />
         </Routes>
       </Content>
       <KolaFooter />
