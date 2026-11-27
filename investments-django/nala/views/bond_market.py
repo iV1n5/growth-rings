@@ -2,6 +2,8 @@
 sync that refreshes them, adding one to the Bond catalog, and the per-user
 preferences store (the screener's remembered filters)."""
 
+from decimal import Decimal, InvalidOperation
+
 from dateutil.relativedelta import relativedelta
 from django.db import transaction
 from django.shortcuts import get_object_or_404
@@ -105,42 +107,85 @@ class BondMarketView(APIView):
         )
 
 
+def _query_decimal(request, name, upper):
+    """Optional positive query parameter (dot decimals), or ValueError."""
+    raw = request.query_params.get(name)
+    if raw in (None, ""):
+        return None
+    try:
+        value = Decimal(raw)
+    except InvalidOperation:
+        raise ValueError(f"{name} must be a number")
+    if not value.is_finite() or value <= 0 or value > upper:
+        raise ValueError(f"{name} must be between 0 and {upper}")
+    return value
+
+
+def _size_purchase(mb, amount, price):
+    """How much nominal `amount` buys at `price`: whole minimum lots, each
+    costing its clean price plus the accrued interest (rateo). At least one
+    lot, flagged when the amount doesn't cover it."""
+    lot = mb.min_lot or Decimal("1000")
+    accrued_per_nominal = (mb.cf_accrued or 0) / MarketBond.CASHFLOW_NOMINAL
+    lot_cost = lot * (price / 100 + accrued_per_nominal)
+    lots = int(amount // lot_cost)
+    return {
+        "amount": float(amount),
+        "price": float(price),
+        "min_lot": float(lot),
+        "lot_cost": float(round(lot_cost, 2)),
+        "lots": max(lots, 1),
+        "nominal": float(lot * max(lots, 1)),
+        "below_min_lot": lots == 0,
+    }
+
+
 class BondMarketDetailView(APIView):
-    """GET → one bond for the detail modal: the list row plus ratings, issue
-    data, the full buy-and-hold breakdown for CASHFLOW_NOMINAL (same fields as
-    BondPerformance) and the projected coupon schedule."""
+    """GET → one bond for the detail modal: the list row (at the market price)
+    plus ratings, issue data and the buy-and-hold projection (same fields as
+    BondPerformance).
+
+    ?amount=&price= size the projection: whole minimum lots that `amount`
+    buys at `price` (default the market price). Without an amount it's
+    CASHFLOW_NOMINAL."""
 
     permission_classes = [IsAuthenticated]
 
     def get(self, request, isin):
         mb = get_object_or_404(MarketBond, isin=isin)
-        proj = project_market_bond(mb)
-        data = _row(mb, proj, Bond.objects.filter(isin=isin).exists())
-        tax_rate = mb.tax_rate or 0
+        try:
+            amount = _query_decimal(request, "amount", Decimal("1e9"))
+            price = _query_decimal(request, "price", Decimal("1000"))
+        except ValueError as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        price = price or mb.price or mb.cf_purchase_price
+        sizing = _size_purchase(mb, amount, price) if amount and price else None
+        nominal = (
+            Decimal(str(sizing["nominal"])) if sizing else MarketBond.CASHFLOW_NOMINAL
+        )
+        proj = project_market_bond(mb, purchase_price=price, nominal=nominal)
+        data = _row(mb, project_market_bond(mb), Bond.objects.filter(isin=isin).exists())
         data.update(
             {
                 "rating_sp": mb.rating_sp,
                 "rating_moodys": mb.rating_moodys,
                 "rating_fitch": mb.rating_fitch,
                 "volume": _f(mb.volume),
-                "duration": _f(mb.duration),
                 "issue_date": mb.issue_date,
                 "issue_price": _f(mb.issue_price),
                 "redemption_price": _f(mb.redemption_price),
                 "reference_date": mb.reference_date,
-                "nominal": float(MarketBond.CASHFLOW_NOMINAL),
-                "coupons_gross": _f(mb.cf_coupons_gross),
+                "purchase": sizing,
+                "purchase_price": _f(price),
+                "nominal": float(nominal),
+                "coupons_gross": _f(
+                    mb.cf_coupons_gross * nominal / MarketBond.CASHFLOW_NOMINAL
+                )
+                if mb.cf_coupons_gross is not None
+                else None,
                 "projection": (
                     {k: _f(v) for k, v in proj.items()} if proj else None
                 ),
-                "coupons": [
-                    {
-                        "date": d,
-                        "gross": amount,
-                        "net": round(amount * (1 - float(tax_rate)), 2),
-                    }
-                    for d, amount in (mb.cf_coupons or [])
-                ],
             }
         )
         return Response(data)

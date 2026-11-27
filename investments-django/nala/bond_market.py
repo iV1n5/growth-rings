@@ -418,13 +418,16 @@ def sync_market_bonds(user=None, session=None):
 # per-bond derived values (used by the API views)
 
 
-def project_market_bond(mb, purchase_price=None):
-    """Our buy-and-hold projection of buying `mb` today (CASHFLOW_NOMINAL
-    settled on the source's settlement date), or None without cash flows.
+def project_market_bond(mb, purchase_price=None, nominal=None):
+    """Our buy-and-hold projection of buying `nominal` (default
+    CASHFLOW_NOMINAL) of `mb` today, settled on the source's settlement date,
+    or None without cash flows.
 
     Priced at the displayed `price` by default: the cash-flow export can be a
     slightly older intraday snapshot, but only its price-independent parts
-    (accrued, coupons) are used — the price-dependent taxes are recomputed."""
+    (accrued, coupons) are used — the price-dependent taxes are recomputed.
+    Those parts are per CASHFLOW_NOMINAL and scale with the nominal (the
+    source's commission is a per-trade amount, always 0 so far)."""
     purchase_price = purchase_price or mb.price or mb.cf_purchase_price
     if (
         mb.settlement_date is None
@@ -432,15 +435,17 @@ def project_market_bond(mb, purchase_price=None):
         or mb.maturity_date <= mb.settlement_date
     ):
         return None
+    nominal = Decimal(nominal) if nominal else NOMINAL
+    scale = nominal / NOMINAL
     redemption_price = mb.redemption_price or HUNDRED
     return project_bond_purchase(
         purchase_date=mb.settlement_date,
         maturity_date=mb.maturity_date,
         purchase_price=purchase_price,
-        nominal=NOMINAL,
-        accrued=mb.cf_accrued,
+        nominal=nominal,
+        accrued=mb.cf_accrued * scale if mb.cf_accrued is not None else None,
         commission=mb.cf_commission,
-        coupons_gross=mb.cf_coupons_gross or Decimal("0"),
+        coupons_gross=(mb.cf_coupons_gross or Decimal("0")) * scale,
         tax_rate=mb.tax_rate if mb.tax_rate is not None else Decimal("0.26"),
         issue_date=mb.issue_date,
         # Unknown issue price → treat as issued at redemption (no disaggio).

@@ -19,6 +19,7 @@ import {
   Popconfirm,
   Alert,
   Space,
+  Pagination,
   message,
 } from "antd";
 import { SearchOutlined } from "@ant-design/icons";
@@ -27,10 +28,12 @@ import { createStringSorter, createDateSorter } from "../../utils";
 import TravelExploreIcon from "@mui/icons-material/TravelExplore";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import SyncIcon from "@mui/icons-material/Sync";
-import OpenInNewIcon from "@mui/icons-material/OpenInNew";
+import ScatterPlotIcon from "@mui/icons-material/ScatterPlot";
+import FilterAltOffIcon from "@mui/icons-material/FilterAltOff";
 import PlaylistAddIcon from "@mui/icons-material/PlaylistAdd";
 import PlaylistAddCheckIcon from "@mui/icons-material/PlaylistAddCheck";
 import MarketBondDetailModal from "../../components/bonds/MarketBondDetailModal";
+import BondYieldScatter from "../../components/bonds/BondYieldScatter";
 import {
   formatNumber,
   formatDate,
@@ -101,33 +104,79 @@ const REGION_ORDER = [
   "Other",
 ];
 
+// Column filter predicates, keyed by column key: used by the table's onFilter
+// and to give the chart the same rows the table shows (all pages).
+const FILTER_FNS = {
+  issuer: (value, r) => r.issuer_code === value,
+  // Tree keys: "region:Europe" (whole region ticked) or "country:IT".
+  country: (value, r) =>
+    value.startsWith("region:")
+      ? r.region === value.slice(7)
+      : r.country === value.slice(8),
+  issuer_type: (value, r) => r.issuer_type === value,
+  coupon_type: (value, r) => r.coupon_type === value,
+  // A single "from~to" value; ISO dates compare correctly as strings.
+  maturity_date: (value, r) => {
+    const [from, to] = value.split("~");
+    return (!from || r.maturity_date >= from) && (!to || r.maturity_date <= to);
+  },
+  currency: (value, r) => r.currency === value,
+  markets: (value, r) => r.markets.includes(value),
+  volume_rating: (value, r) => (r.volume_rating ?? 0) >= value,
+};
+
+// Same semantics as AntD: a row passes a column when any selected value matches.
+const applyFilters = (rows, filters) => {
+  const active = Object.entries(filters).filter(([k, v]) => FILTER_FNS[k] && v?.length);
+  if (!active.length) return rows;
+  return rows.filter((r) => active.every(([k, values]) => values.some((v) => FILTER_FNS[k](v, r))));
+};
+
+// Saved filters for columns that no longer exist are dropped.
+const knownFilters = (saved) =>
+  Object.fromEntries(Object.entries(saved).filter(([k]) => k in FILTER_FNS));
+
 // Maturity filter: a single "from~to" value (either side may be empty).
-const maturityPresets = [
-  { label: "Within 1 year", value: [0, 1] },
-  { label: "1 – 3 years", value: [1, 3] },
-  { label: "3 – 5 years", value: [3, 5] },
-  { label: "5 – 10 years", value: [5, 10] },
-  { label: "10 – 20 years", value: [10, 20] },
-  { label: "Over 20 years", value: [20, 100] },
-].map((p) => ({
-  label: p.label,
-  value: [dayjs().add(p.value[0], "year"), dayjs().add(p.value[1], "year")],
-}));
+// Presets all start 1 year from today; the last one has no end.
+const maturityPresets = () => {
+  const from = dayjs().add(1, "year");
+  return [
+    ...[3, 5, 10, 20].map((n) => ({
+      label: `1 – ${n} years`,
+      value: [from, dayjs().add(n, "year")],
+    })),
+    { label: "Over 1 year", value: [from, null] },
+  ];
+};
 
 const MaturityFilter = ({ selectedKeys, setSelectedKeys, confirm, clearFilters }) => {
   const [from, to] = (selectedKeys[0] || "~").split("~");
+  // The calendar covers the OK button. By default it only closes once both
+  // dates were picked in the same session, so changing just the end date
+  // jumped back to the start and left it open: close it on any end pick
+  // (committing the range ourselves, as closing it from outside discards it).
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const select = (range) => {
+    let f = range?.[0] ? range[0].format("YYYY-MM-DD") : "";
+    let t = range?.[1] ? range[1].format("YYYY-MM-DD") : "";
+    if (f && t && f > t) [f, t] = [t, f];
+    setSelectedKeys(f || t ? [`${f}~${t}`] : []);
+  };
   return (
     <div style={{ padding: 8 }} onKeyDown={(e) => e.stopPropagation()}>
       <RangePicker
         format="DD/MM/YYYY"
         allowEmpty={[true, true]}
-        presets={maturityPresets}
-        value={[from ? dayjs(from) : null, to ? dayjs(to) : null]}
-        onChange={(range) => {
-          const f = range?.[0] ? range[0].format("YYYY-MM-DD") : "";
-          const t = range?.[1] ? range[1].format("YYYY-MM-DD") : "";
-          setSelectedKeys(f || t ? [`${f}~${t}`] : []);
+        presets={maturityPresets()}
+        open={calendarOpen}
+        onOpenChange={setCalendarOpen}
+        onCalendarChange={(range, _strings, info) => {
+          if (info?.range !== "end") return;
+          select(range);
+          setCalendarOpen(false);
         }}
+        value={[from ? dayjs(from) : null, to ? dayjs(to) : null]}
+        onChange={select}
       />
       <div style={{ display: "flex", justifyContent: "space-between", marginTop: 8 }}>
         <Button
@@ -149,6 +198,40 @@ const MaturityFilter = ({ selectedKeys, setSelectedKeys, confirm, clearFilters }
   );
 };
 
+// Drag a modal by its title: spread `handleProps` on the title and wrap the
+// modal with `modalRender`. The pointer is kept inside the window, so the
+// title (the only handle) can't be dragged out of reach.
+const useDrag = () => {
+  const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const offsetRef = useRef(offset);
+  offsetRef.current = offset;
+  const onMouseDown = useCallback((e) => {
+    if (e.button !== 0) return;
+    e.preventDefault(); // no text selection while dragging
+    const start = { x: e.clientX, y: e.clientY };
+    const base = offsetRef.current;
+    const clamp = (v, max) => Math.min(Math.max(v, 0), max);
+    const move = (ev) =>
+      setOffset({
+        x: base.x + clamp(ev.clientX, window.innerWidth) - start.x,
+        y: base.y + clamp(ev.clientY, window.innerHeight) - start.y,
+      });
+    const up = () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  }, []);
+  return {
+    reset: () => setOffset({ x: 0, y: 0 }),
+    handleProps: { onMouseDown, style: { cursor: "move", userSelect: "none" } },
+    modalRender: (node) => (
+      <div style={{ transform: `translate(${offset.x}px, ${offset.y}px)` }}>{node}</div>
+    ),
+  };
+};
+
 // ---------------------------------------------------------------------------
 // Info modal content. Keep in sync with the columns below.
 
@@ -157,9 +240,8 @@ const COLUMN_DOCS = [
   { name: "Country", desc: "Country of the issuer — the state for government bonds, the group's home country for companies. European institutions (EU, EIB, EFSF, ESM, EBRD) count as Europe; the World Bank group is International. The filter is a tree: tick Europe to take all of it, then untick e.g. Romania." },
   { name: "Type", desc: "Gov = government, Supra = supranational, Corp = corporate. Government and supranational bonds are taxed at 12,5%, corporate at 26%." },
   { name: "Coupon type", desc: "Fixed · Step (step-up / step-down, the changing coupons are already in the net yield) · Zero (zero coupon) · Inflation (BTP Italia / BTP€i — projected without indexation, so their net yield is understated). The coupon rate is in the name." },
-  { name: "Maturity", desc: "Redemption date and years left. The filter takes a date range (either side open) with presets relative to today." },
+  { name: "Maturity", desc: "Redemption date and years left. The filter takes a date range (either side open); the presets all start 1 year from today (1 – 3, 1 – 5, 1 – 10, 1 – 20 years, or over 1 year)." },
   { name: "Price", desc: "Clean price per 100 of nominal, in the bond's currency: € 61,77 means € 617,70 for a 1.000 lot. Grey italic = reference price (no trades today); orange = not in euro, so exchange-rate risk the yield doesn't include. Its filter is the currency — EUR by default." },
-  { name: "Min lot", desc: "Smallest nominal you can trade (e.g. filter out 100.000 lots)." },
   { name: "Market", desc: "MOT (Borsa Italiana's retail bond market) or EuroTLX." },
   { name: "VR", desc: "Volume rating 0–4, the source's liquidity score from the average daily traded volume: red 1 → orange 2 → lime 3 → green 4. The filter is a minimum. Low-rated bonds trade rarely and usually have a wide bid/ask spread." },
   { name: "Net yield", desc: "Our buy-and-hold net yearly return — see above. Default sort." },
@@ -177,6 +259,11 @@ export default function BondScreener() {
   const [detailIsin, setDetailIsin] = useState(null);
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
+  const [chartOpen, setChartOpen] = useState(false);
+  const [chartReady, setChartReady] = useState(false);
+  const [chartHeight, setChartHeight] = useState(560);
+  const chartDrag = useDrag();
+  const [pager, setPager] = useState({ current: 1, pageSize: 15 });
   const prefsLoaded = useRef(false);
   const lastSavedPrefs = useRef(null);
 
@@ -207,8 +294,9 @@ export default function BondScreener() {
       .then((res) => {
         const saved = res.data?.value;
         if (saved?.version === PREFS_VERSION && saved.filters) {
-          lastSavedPrefs.current = JSON.stringify(saved.filters);
-          setFilters(saved.filters);
+          const savedFilters = knownFilters(saved.filters);
+          lastSavedPrefs.current = JSON.stringify(savedFilters);
+          setFilters(savedFilters);
         }
       })
       .catch((e) => console.error("Failed to load screener filters:", e))
@@ -232,7 +320,9 @@ export default function BondScreener() {
     return () => clearTimeout(t);
   }, [filters]);
 
-  const handleTableChange = useCallback((_pagination, tableFilters) => {
+  const handleTableChange = useCallback((pagination, tableFilters) => {
+    // AntD goes back to page 1 when a filter changes.
+    setPager({ current: pagination.current, pageSize: pagination.pageSize });
     // Drop empty entries so "no filter" compares equal across changes.
     const next = Object.fromEntries(
       Object.entries(tableFilters).filter(([, v]) => v && v.length),
@@ -300,6 +390,11 @@ export default function BondScreener() {
     );
   }, [bonds, search]);
 
+  // What the table shows across all its pages: for the pager and the chart.
+  const filtered = useMemo(() => applyFilters(searched, filters), [searched, filters]);
+  const maxPage = Math.max(1, Math.ceil(filtered.length / pager.pageSize));
+  const currentPage = Math.min(pager.current, maxPage);
+
   // ---- filter options, derived from the data ---------------------------------
 
   const countryTree = useMemo(() => {
@@ -349,17 +444,17 @@ export default function BondScreener() {
       // Keyed "issuer" because its filter picks issuers (saved filters use it).
       key: "issuer",
       fixed: "left",
-      width: 340,
+      width: 330,
       sorter: createStringSorter("name"),
       showSorterTooltip: false,
       filters: issuerFilters,
       filterMode: "tree",
       filterSearch: true,
       filteredValue: fv("issuer"),
-      onFilter: (value, r) => r.issuer_code === value,
+      onFilter: FILTER_FNS.issuer,
       // One line: long names are cut with an ellipsis (full name on hover).
       render: (v, r) => (
-        <div style={{ display: "flex", alignItems: "center", gap: 6, maxWidth: 324 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 6, maxWidth: 314 }}>
           {r.seniority && r.seniority !== "Senior" && (
             <Tooltip title="Subordinated debt">
               <Tag color="volcano" style={{ marginInlineEnd: 0 }}>
@@ -383,11 +478,7 @@ export default function BondScreener() {
       filterMode: "tree",
       filterSearch: true,
       filteredValue: fv("country"),
-      // Tree keys: "region:Europe" (whole region ticked) or "country:IT".
-      onFilter: (value, r) =>
-        value.startsWith("region:")
-          ? r.region === value.slice(7)
-          : r.country === value.slice(8),
+      onFilter: FILTER_FNS.country,
       render: (v) => <CountryName code={v} />,
     },
     {
@@ -397,7 +488,7 @@ export default function BondScreener() {
       align: "center",
       filters: countedFilters(bonds, "issuer_type", (v) => ISSUER_TYPES[v]?.full || v),
       filteredValue: fv("issuer_type"),
-      onFilter: (value, r) => r.issuer_type === value,
+      onFilter: FILTER_FNS.issuer_type,
       render: (v) => <IssuerTypeTag type={v} />,
     },
     {
@@ -408,7 +499,7 @@ export default function BondScreener() {
       width: 95, // lets the header wrap onto two lines
       filters: countedFilters(bonds, "coupon_type", (v) => COUPON_TYPES[v]?.label || v),
       filteredValue: fv("coupon_type"),
-      onFilter: (value, r) => r.coupon_type === value,
+      onFilter: FILTER_FNS.coupon_type,
       render: (v) => <CouponTypeTag type={v} />,
     },
     {
@@ -420,11 +511,7 @@ export default function BondScreener() {
       showSorterTooltip: false,
       filterDropdown: (props) => <MaturityFilter {...props} />,
       filteredValue: fv("maturity_date"),
-      onFilter: (value, r) => {
-        const [from, to] = value.split("~");
-        // ISO dates compare correctly as strings
-        return (!from || r.maturity_date >= from) && (!to || r.maturity_date <= to);
-      },
+      onFilter: FILTER_FNS.maturity_date,
       render: (v, r) => (
         <span style={{ whiteSpace: "nowrap" }}>
           {formatDate(v)}
@@ -451,7 +538,7 @@ export default function BondScreener() {
       filters: countedFilters(bonds, "currency"),
       filterSearch: true,
       filteredValue: fv("currency"),
-      onFilter: (value, r) => r.currency === value,
+      onFilter: FILTER_FNS.currency,
       render: (v, r) => {
         const text = `${currencySymbol(r.currency)} ${formatNumber(v, 2)}`;
         if (r.price_type === "RP")
@@ -473,26 +560,13 @@ export default function BondScreener() {
       },
     },
     {
-      title: "Min lot",
-      dataIndex: "min_lot",
-      key: "min_lot",
-      align: "right",
-      width: 80, // lets the header wrap onto two lines
-      sorter: nullsLastSorter("min_lot"),
-      showSorterTooltip: false,
-      filters: countedFilters(bonds, "min_lot", (v) => formatNumber(v, 0), "value"),
-      filteredValue: fv("min_lot"),
-      onFilter: (value, r) => r.min_lot === value,
-      render: (v) => formatNumber(v, 0),
-    },
-    {
       title: "Market",
       dataIndex: "markets",
       key: "markets",
       align: "center",
       filters: Object.entries(MARKET_LABELS).map(([value, text]) => ({ text, value })),
       filteredValue: fv("markets"),
-      onFilter: (value, r) => r.markets.includes(value),
+      onFilter: FILTER_FNS.markets,
       render: (v) =>
         v.map((m) => (
           <Tag key={m} bordered={false} style={{ marginInlineEnd: 2 }}>
@@ -510,7 +584,7 @@ export default function BondScreener() {
       filters: [1, 2, 3, 4].map((n) => ({ text: n === 4 ? "4" : `≥ ${n}`, value: n })),
       filterMultiple: false,
       filteredValue: fv("volume_rating"),
-      onFilter: (value, r) => (r.volume_rating ?? 0) >= value,
+      onFilter: FILTER_FNS.volume_rating,
       render: (v) => <VolumeBars value={v} />,
     },
     {
@@ -544,7 +618,7 @@ export default function BondScreener() {
       title: "",
       key: "actions",
       fixed: "right",
-      width: 64,
+      width: 40,
       align: "center",
       // Stop clicks (incl. the Popconfirm, rendered in a portal) from also
       // opening the row's detail modal.
@@ -553,15 +627,6 @@ export default function BondScreener() {
           style={{ display: "inline-flex", gap: 4 }}
           onClick={(e) => e.stopPropagation()}
         >
-          {r.details_url ? (
-            <Tooltip title="Open on simpletoolsforinvestors">
-              <a href={r.details_url} target="_blank" rel="noopener noreferrer">
-                <OpenInNewIcon sx={{ fontSize: 18, verticalAlign: "middle" }} />
-              </a>
-            </Tooltip>
-          ) : (
-            <span style={{ width: 18 }} />
-          )}
           {r.in_catalog ? (
             <Tooltip title="In your Bond Catalog">
               <Link to="/bonds/">
@@ -655,73 +720,53 @@ export default function BondScreener() {
           >
             Sync
           </Button>
-          <Tooltip
-            title={
-              syncedAt ? (
-                <>
-                  Synced {dayjs(syncedAt).format("DD/MM/YYYY HH:mm")}
-                  {fresh.days ? ` (${fresh.days} day${fresh.days > 1 ? "s" : ""} ago)` : ""}
-                  <br />
-                  Market data as of {formatDate(lastSync.reference_date)}
-                  <br />
-                  {lastSync.bonds_count} bonds from simpletoolsforinvestors.eu
-                </>
-              ) : (
-                "Press Sync to download the market data"
-              )
-            }
+          <Button
+            size="small"
+            icon={<ScatterPlotIcon sx={{ fontSize: 16 }} />}
+            disabled={!bonds.length}
+            onClick={() => {
+              chartDrag.reset();
+              // As tall as the window allows (title and margins ≈ 200px).
+              setChartHeight(Math.max(380, Math.min(720, window.innerHeight - 200)));
+              setChartOpen(true);
+            }}
           >
-            <span
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 6,
-                color: fresh.color,
-                fontSize: 13,
-              }}
-            >
-              <span
-                style={{
-                  width: 8,
-                  height: 8,
-                  borderRadius: "50%",
-                  background: fresh.color,
-                }}
-              />
-              {syncedAt
-                ? `Updated ${dayjs(syncedAt).format("DD/MM/YYYY HH:mm")}`
-                : "Never synced"}
-            </span>
-          </Tooltip>
-          <Tooltip title="How the columns and filters work">
+            Chart
+          </Button>
+          <Tooltip title="How the columns, filters and chart work">
             <InfoOutlinedIcon
               onClick={() => setInfoOpen(true)}
               sx={{ fontSize: 18, color: "#888", cursor: "pointer", verticalAlign: "middle" }}
             />
           </Tooltip>
-          {filtersActive && (
+        </Space>
+        <Space size={8} align="center">
+          <Tooltip title={filtersActive ? "Reset filters and search" : "No filters to reset"}>
             <Button
               size="small"
-              type="link"
-              style={{ padding: 0 }}
+              type="text"
+              disabled={!filtersActive}
+              icon={<FilterAltOffIcon sx={{ fontSize: 18 }} />}
               onClick={() => {
                 setFilters(DEFAULT_FILTERS);
                 setSearch("");
+                setPager((p) => ({ ...p, current: 1 }));
               }}
-            >
-              Reset filters
-            </Button>
-          )}
+            />
+          </Tooltip>
+          <Input
+            placeholder="Search..."
+            value={search}
+            allowClear
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPager((p) => ({ ...p, current: 1 }));
+            }}
+            prefix={<SearchOutlined />}
+            size="small"
+            style={{ width: "16em" }}
+          />
         </Space>
-        <Input
-          placeholder="Search..."
-          value={search}
-          allowClear
-          onChange={(e) => setSearch(e.target.value)}
-          prefix={<SearchOutlined />}
-          size="small"
-          style={{ width: "16em" }}
-        />
       </div>
 
       <Table
@@ -744,15 +789,94 @@ export default function BondScreener() {
             </div>
           ),
         }}
-        pagination={{
-          defaultPageSize: 50,
-          showSizeChanger: true,
-          pageSizeOptions: [25, 50, 100, 200],
-          position: ["bottomRight"],
-          showTotal: (total) =>
-            total === bonds.length ? `${total} bonds` : `${total} of ${bonds.length} bonds`,
-        }}
+        // The table still pages the rows, but its own pager is hidden: the
+        // one below shares a line with the sync date.
+        pagination={{ current: currentPage, pageSize: pager.pageSize, position: ["none"] }}
       />
+
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          gap: 8,
+          flexWrap: "wrap",
+          margin: "16px 0",
+        }}
+      >
+        <Tooltip
+          title={
+            syncedAt ? (
+              <>
+                Synced {dayjs(syncedAt).format("DD/MM/YYYY HH:mm")}
+                {fresh.days ? ` (${fresh.days} day${fresh.days > 1 ? "s" : ""} ago)` : ""}
+                <br />
+                Market data as of {formatDate(lastSync.reference_date)}
+                <br />
+                {lastSync.bonds_count} bonds from simpletoolsforinvestors.eu
+              </>
+            ) : (
+              "Press Sync to download the market data"
+            )
+          }
+        >
+          <span
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+              color: fresh.color,
+              fontSize: 13,
+            }}
+          >
+            <span
+              style={{ width: 8, height: 8, borderRadius: "50%", background: fresh.color }}
+            />
+            {syncedAt
+              ? `Updated ${dayjs(syncedAt).format("DD/MM/YYYY HH:mm")}`
+              : "Never synced"}
+          </span>
+        </Tooltip>
+        <Pagination
+          size="small"
+          current={currentPage}
+          pageSize={pager.pageSize}
+          total={filtered.length}
+          showSizeChanger
+          pageSizeOptions={[10, 15, 20, 25, 50, 100, 500]}
+          onChange={(current, pageSize) => setPager({ current, pageSize })}
+          showTotal={(total) =>
+            total === bonds.length ? `${total} bonds` : `${total} of ${bonds.length} bonds`
+          }
+        />
+      </div>
+
+      <Modal
+        title={
+          <div {...chartDrag.handleProps}>
+            Net yield vs maturity{" "}
+            <Text type="secondary" style={{ fontSize: 13, fontWeight: "normal" }}>
+              {filtered.length} bonds — the table's filters and search, all pages
+            </Text>
+          </div>
+        }
+        open={chartOpen}
+        onCancel={() => setChartOpen(false)}
+        // The chart sizes itself to its container: mount it once the modal is
+        // laid out, not during the opening animation.
+        afterOpenChange={setChartReady}
+        modalRender={chartDrag.modalRender}
+        footer={null}
+        width="min(1400px, 94vw)"
+        style={{ top: 40 }}
+        destroyOnClose
+      >
+        {chartReady ? (
+          <BondYieldScatter bonds={filtered} onSelect={setDetailIsin} height={chartHeight} />
+        ) : (
+          <div style={{ height: chartHeight }} />
+        )}
+      </Modal>
 
       <MarketBondDetailModal
         isin={detailIsin}
@@ -771,12 +895,14 @@ export default function BondScreener() {
         <Paragraph type="secondary" style={{ marginTop: 0 }}>
           Every bond listed on Borsa Italiana's MOT and EuroTLX, from the daily
           CSV exports of simpletoolsforinvestors.eu. <Text strong>Sync</Text>{" "}
-          downloads the latest data (a few seconds); the dot next to it is green
-          on the day of the last sync and fades to red after a week. Bonds
+          downloads the latest data (a few seconds); the date of the last sync
+          is under the table, on the left — green on the day, fading to red
+          after a week. Bonds
           maturing within {minMonths} months are always hidden — annualising a
           tiny gain over a few weeks shows a misleadingly high yield. Click a
-          row for the bond's details (ISIN, issuer, ratings), the full
-          net-yield breakdown and its coupon schedule.
+          row for the bond's details (ISIN, issuer, ratings) and to simulate
+          your purchase: amount, price, what you pay, what you get back at
+          maturity and the net yield.
         </Paragraph>
 
         <div
@@ -803,16 +929,39 @@ export default function BondScreener() {
             as in Bond Performance: coupon tax net of the accrued credit, the
             issue-discount (OID) tax and the capital-gain tax. Commissions are
             not included yet. Bonds without cash flows from the source (some
-            callables) show <Text italic>n/a</Text> and sort last.
+            callables) show <Text italic>n/a</Text> and sort last. In a
+            bond's details you can enter the amount to invest and a price to
+            see what you'd pay, what you'd get back at maturity and the net
+            yield of that purchase.
           </Paragraph>
         </div>
+
+        <Title level={5} style={{ marginBottom: 4, color: "#1677ff" }}>
+          Chart
+        </Title>
+        <Paragraph style={{ fontSize: 13 }}>
+          The <Text strong>Chart</Text> button plots every bond that passes
+          the filters and the search (all pages, not just the one shown) by{" "}
+          <Text strong>maturity</Text> — when the investment ends — against its{" "}
+          <Text strong>net yield</Text> per year. Colour = Gov / Supra / Corp.
+          The dashed <Text strong>trend</Text> is a least-squares fit through
+          the dots shown, so it moves with the filters: a straight line or a
+          log curve, whichever fits better (yields usually rise quickly on
+          short maturities, then flatten). R² says how well it fits, from 0 to
+          1 = perfectly. Dots above the trend pay more than other bonds ending
+          around the same time; the tooltip says by how much, in percentage
+          points, and the total net return to maturity. Hover a dot for the
+          bond, click it for its details; drag the window by its title. Bonds
+          without a projection are left out.
+        </Paragraph>
 
         <Title level={5} style={{ marginBottom: 4, color: "#1677ff" }}>
           Columns and filters
         </Title>
         <Paragraph type="secondary" style={{ fontSize: 13 }}>
           Filter with the funnel icon in a column header; the search box (top
-          right) matches ISIN, name, issuer and country. Filters are saved to
+          right) matches ISIN, name, issuer and country, and the crossed-out
+          funnel next to it resets filters and search. Filters are saved to
           your account, so they're the same on every device — the search is
           not.
         </Paragraph>

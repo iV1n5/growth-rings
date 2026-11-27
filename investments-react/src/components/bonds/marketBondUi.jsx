@@ -8,6 +8,9 @@ export const formatNumber = (value, decimals = 2) => {
   return Number(value).toLocaleString("it-IT", {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
+    // Italian skips the separator on 4-digit numbers (9315,14 but
+    // 12.948,51); always group so amounts side by side read alike.
+    useGrouping: "always",
   });
 };
 
