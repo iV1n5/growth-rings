@@ -51,7 +51,7 @@ Production update on the deployed server is done via `./update.sh` (pulls, migra
 `nala` is split into subpackages (`models/`, `views/`, `viewsets/`, `serializers/`), each with an `auth.py` + `common.py` pair re-exported from `__init__.py`. Two URL surfaces:
 
 - `nala/api/...` — DRF `SimpleRouter` viewsets (CRUD on `stocks`, `movements`, `savings-accounts`, `stock-templates`, `trading-platforms`, `etf-*-allocations`, `data-quality-logs`, `world-events`, `user`, `auth/{register,login,refresh}`).
-- `nala/api/{performance,portfolio,bulk-invest,etf-allocation,sync-etf-allocations,stock-history,portfolio-return-history,portfolio-gross-history,savings-performance,users-list}/` — bespoke `APIView`s in `nala/views/common.py` that aggregate movements into derived metrics.
+- `nala/api/{performance,portfolio,bulk-invest,etf-allocation,etf-allocation-scale,sync-etf-allocations,stock-history,portfolio-return-history,portfolio-gross-history,savings-performance,users-list}/` — bespoke `APIView`s in `nala/views/common.py` that aggregate movements into derived metrics.
 
 Auth is JWT (SimpleJWT, `Authorization: Bearer ...`). Custom user model is `nala.User` (`AUTH_USER_MODEL`).
 

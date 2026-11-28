@@ -6,6 +6,7 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
 from decimal import Decimal
+import math
 import yfinance as yf
 from datetime import date, timedelta
 from ..models import (
@@ -949,42 +950,51 @@ class BulkInvestView(APIView):
         return Response(response_data, status=status.HTTP_201_CREATED)
 
 
-def _compute_allocation(exclude_virtual=True, user_ids=None):
+def _compute_allocation(
+    exclude_virtual=True, user_ids=None, additions=None, include_holdings=True
+):
     """Compute weighted country/sector/continent allocation across portfolio.
+
+    `additions` is an optional {stock_id: euros} added on top of the holdings'
+    current market value (e.g. N recurring purchases at today's prices). With
+    `include_holdings=False` only the additions are weighted, i.e. the
+    allocation of the purchases on their own.
 
     Returns (countries, sectors, continents, assets) where `assets` is the
     per-holding value/weight the allocation is weighted by.
     """
     from nala.country_data import get_country_code, get_continent
 
+    additions = additions or {}
     all_stocks = Stock.objects.filter(stock_type__in=["ETF", "STOCK"])
     stock_values = {}  # stock_id -> (stock, net_value)
 
     for stock in all_stocks:
-        movements = _filter_by_users(Movement.objects.filter(stock=stock), user_ids)
-        if exclude_virtual:
-            movements = movements.filter(virtual=False)
+        value = 0.0
 
-        buy_movements = movements.filter(action="BUY")
-        sell_movements = movements.filter(action="SELL")
+        if include_holdings:
+            movements = _filter_by_users(
+                Movement.objects.filter(stock=stock), user_ids
+            )
+            if exclude_virtual:
+                movements = movements.filter(virtual=False)
 
-        quantity_bought = buy_movements.aggregate(
-            total=Coalesce(Sum("quantity"), Value(0, output_field=DecimalField()))
-        )["total"]
-        quantity_sold = sell_movements.aggregate(
-            total=Coalesce(Sum("quantity"), Value(0, output_field=DecimalField()))
-        )["total"]
+            quantity_bought = movements.filter(action="BUY").aggregate(
+                total=Coalesce(Sum("quantity"), Value(0, output_field=DecimalField()))
+            )["total"]
+            quantity_sold = movements.filter(action="SELL").aggregate(
+                total=Coalesce(Sum("quantity"), Value(0, output_field=DecimalField()))
+            )["total"]
 
-        remaining_quantity = quantity_bought - quantity_sold
-        if remaining_quantity <= 0:
-            continue
+            remaining_quantity = quantity_bought - quantity_sold
+            if remaining_quantity > 0:
+                current_unit_value = stock.current_value
+                if current_unit_value:
+                    value = float(remaining_quantity * current_unit_value)
 
-        current_unit_value = stock.current_value
-        if not current_unit_value:
-            continue
-
-        current_value = remaining_quantity * current_unit_value
-        stock_values[stock.id] = (stock, float(current_value))
+        value += additions.get(stock.id, 0.0)
+        if value > 0:
+            stock_values[stock.id] = (stock, value)
 
     total_value = sum(v for _, v in stock_values.values())
     if total_value <= 0:
@@ -1174,6 +1184,53 @@ class ETFAllocationView(APIView):
             result["has_virtual"] = True
 
         return Response(result, status=status.HTTP_200_OK)
+
+
+class ETFAllocationScaleView(APIView):
+    """Allocation after adding recurring purchases on top of the real holdings.
+
+    Query params:
+      user_ids   CSV user filter for the holdings (as everywhere else).
+      add        repeated `stock_id:euros`, the total € to add per stock
+                 (e.g. N × the saving-plan amount).
+      plan_only  "true" to ignore the holdings and weight only the additions:
+                 the allocation the plan converges to after many purchases.
+
+    Virtual movements are always excluded: this is a separate what-if.
+    """
+
+    def get(self, request):
+        user_ids = _parse_user_ids(request)
+
+        additions = {}
+        for raw in request.query_params.getlist("add"):
+            try:
+                stock_id, euros = raw.split(":", 1)
+                stock_id, euros = int(stock_id), float(euros)
+            except ValueError:
+                return Response(
+                    {"error": f"Invalid add entry {raw!r}, expected stock_id:euros"},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if math.isfinite(euros) and euros > 0:
+                additions[stock_id] = additions.get(stock_id, 0.0) + euros
+
+        plan_only = request.query_params.get("plan_only", "").lower() == "true"
+        countries, sectors, continents, assets = _compute_allocation(
+            exclude_virtual=True,
+            user_ids=user_ids,
+            additions=additions,
+            include_holdings=not plan_only,
+        )
+        return Response(
+            {
+                "countries": countries,
+                "sectors": sectors,
+                "continents": continents,
+                "assets": assets,
+            },
+            status=status.HTTP_200_OK,
+        )
 
 
 class SyncETFAllocationsView(APIView):

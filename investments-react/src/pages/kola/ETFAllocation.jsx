@@ -1,11 +1,10 @@
-import React, { useState, useCallback, useEffect, useMemo } from "react";
+import React, { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import axiosService from "../../helpers/axios";
-import { Table, Tabs, Spin, Button, Select, Switch, Tooltip, InputNumber, Tag, message } from "antd";
+import { Table, Tabs, Spin, Button, Select, Segmented, Tooltip, InputNumber, Tag, Slider, Checkbox, message } from "antd";
 import SyncIcon from "@mui/icons-material/Sync";
 import ArrowDropUpIcon from "@mui/icons-material/ArrowDropUp";
 import ArrowDropDownIcon from "@mui/icons-material/ArrowDropDown";
 import PieChartIcon from "@mui/icons-material/PieChart";
-import ScaleIcon from "@mui/icons-material/TuneOutlined";
 import { useUserFilter } from "../../hooks/userFilterContext";
 import { usePrivacy } from "../../hooks/privacyContext";
 import { roundDecimal, useMovementValueDerivation } from "../../hooks/useMovementValueDerivation";
@@ -114,20 +113,27 @@ export default function ETFAllocation() {
   const [virtualLoading, setVirtualLoading] = useState(false);
   const [lastSync, setLastSync] = useState(null);
   const [loading, setLoading] = useState(false);
+  // Scale works on one user at a time: while it is open the whole allocation follows that user
+  const [scaleOpen, setScaleOpen] = useState(false);
+  const [scaleUserId, setScaleUserId] = useState(null);
   const [syncing, setSyncing] = useState(false);
-  const [showSim, setShowSim] = useState(false);
+  // What the "Sim %" side shows: nothing, the virtual movements, or N recurring purchases
+  const [mode, setMode] = useState("current");
   const [syncStockId, setSyncStockId] = useState(null);
   const [syncSource, setSyncSource] = useState("justetf");
 
-  const { userIdsParam, effectiveUserIds, currentUserId, users: allUsers } = useUserFilter();
+  const { userIdsParam, effectiveUserIds, selectedUserIds, currentUserId, users: allUsers } = useUserFilter();
   const userIdsCsv = effectiveUserIds.join(",");
   const { formatMoney } = usePrivacy();
   const { computeDerived, resetEditOrder } = useMovementValueDerivation();
 
+  const allocationUserIdsParam =
+    scaleOpen && scaleUserId ? `user_ids=${scaleUserId}` : userIdsParam;
+
   const fetchAllocation = useCallback(async () => {
     setLoading(true);
     try {
-      const { data } = await axiosService.get(`nala/api/etf-allocation/?${userIdsParam}`);
+      const { data } = await axiosService.get(`nala/api/etf-allocation/?${allocationUserIdsParam}`);
       setCountries(data.countries || []);
       setContinents(data.continents || []);
       setSectors(data.sectors || []);
@@ -143,7 +149,7 @@ export default function ETFAllocation() {
     } finally {
       setLoading(false);
     }
-  }, [userIdsParam]);
+  }, [allocationUserIdsParam]);
 
   const fetchStocks = useCallback(async () => {
     try {
@@ -214,15 +220,14 @@ export default function ETFAllocation() {
   };
 
   // --- Scale panel state & logic ---
-  const [scaleOpen, setScaleOpen] = useState(false);
   const [scaleTarget, setScaleTarget] = useState(null);
   const [scaleRows, setScaleRows] = useState([]);
   const [scaleSaving, setScaleSaving] = useState(false);
 
-  const openScale = useCallback(async () => {
+  const loadScaleTemplates = useCallback(async (userId) => {
     try {
       const res = await axiosService.get("nala/api/stock-templates/", {
-        params: { user_ids: userIdsParam.replace("user_ids=", "") },
+        params: { user_ids: String(userId) },
       });
       const templates = res.data;
       const total = templates.reduce((s, t) => s + Number(t.value || 0), 0);
@@ -231,17 +236,57 @@ export default function ETFAllocation() {
           id: t.id,
           stock: t.stock,
           stock_name: t.stock_name || t.stock_ticker || "",
+          platform_name: t.trading_platform_name || "",
           originalValue: Number(t.value || 0),
           percentage: total ? (Number(t.value || 0) / total) * 100 : 0,
         })),
       );
       setScaleTarget(Math.round(total));
-      setScaleOpen(true);
+      return true;
     } catch (error) {
       console.error("Failed to fetch templates:", error);
       message.error("Failed to load saving plan");
+      return false;
     }
-  }, [userIdsParam]);
+  }, []);
+
+  const openScale = useCallback(async () => {
+    // Default to the user picked in the global filter, if exactly one; otherwise me
+    const userId = selectedUserIds.length === 1 ? selectedUserIds[0] : currentUserId;
+    if (!userId || !(await loadScaleTemplates(userId))) return false;
+    setScaleUserId(userId);
+    setScaleOpen(true);
+    return true;
+  }, [selectedUserIds, currentUserId, loadScaleTemplates]);
+
+  const changeMode = useCallback(
+    async (next) => {
+      if (next === "recurring") {
+        if (!(await openScale())) return;
+      } else {
+        setScaleOpen(false);
+      }
+      setMode(next);
+    },
+    [openScale],
+  );
+
+  const changeScaleUser = useCallback(
+    (userId) => {
+      setScaleUserId(userId);
+      loadScaleTemplates(userId);
+    },
+    [loadScaleTemplates],
+  );
+
+  // Same stock on several platforms → show the platform to tell the rows apart
+  const scaleDuplicatedStocks = useMemo(() => {
+    const counts = {};
+    scaleRows.forEach((r) => {
+      counts[r.stock] = (counts[r.stock] || 0) + 1;
+    });
+    return new Set(Object.keys(counts).filter((k) => counts[k] > 1).map(Number));
+  }, [scaleRows]);
 
   const scaleTotal = useMemo(
     () => scaleRows.reduce((s, r) => s + r.percentage, 0),
@@ -280,91 +325,51 @@ export default function ETFAllocation() {
     }
   }, [computedScaleRows]);
 
-  // Compute ETF allocation from saving plan only (not existing portfolio)
-  const scaledAllocation = useMemo(() => {
-    if (!scaleOpen || !computedScaleRows.length || !countries.length) return null;
+  // What-if: N recurring purchases added on top of the real holdings (virtual
+  // movements ignored), at today's prices. "∞" (plan only) weights the plan on
+  // its own, i.e. where the allocation converges after many purchases.
+  // Computed server-side with the same function as the real allocation.
+  const [scaleN, setScaleN] = useState(1);
+  const [scalePlanOnly, setScalePlanOnly] = useState(false);
+  const [scaleResult, setScaleResult] = useState(null);
+  const [scaleLoading, setScaleLoading] = useState(false);
+  const scaleRequestId = useRef(0);
 
-    // Build ETF allocation maps from current data
-    const stockCountryPcts = {};
-    const countryCodeMap = {};
-    countries.forEach((c) => {
-      countryCodeMap[c.country] = c.code;
-      (c.stocks || []).forEach((s) => {
-        if (!stockCountryPcts[s.name]) stockCountryPcts[s.name] = {};
-        stockCountryPcts[s.name][c.country] = s.percentage;
-      });
-    });
-
-    const countryToContinent = {};
-    continents.forEach((cont) => {
-      (cont.countries || []).forEach((cc) => {
-        countryToContinent[cc.name] = cont.continent;
-      });
-    });
-
-    const stockSectorPcts = {};
-    sectors.forEach((s) => {
-      (s.stocks || []).forEach((st) => {
-        if (!stockSectorPcts[st.name]) stockSectorPcts[st.name] = {};
-        stockSectorPcts[st.name][s.sector] = st.percentage;
-      });
-    });
-
-    // Build stock values from saving plan only
-    const planStockValues = {};
+  useEffect(() => {
+    if (!scaleOpen) {
+      scaleRequestId.current += 1; // drop any in-flight response
+      setScaleResult(null);
+      setScaleLoading(false);
+      return undefined;
+    }
+    const multiplier = scalePlanOnly ? 1 : scaleN || 0;
+    const perStock = {};
     computedScaleRows.forEach((r) => {
-      planStockValues[r.stock_name] = (planStockValues[r.stock_name] || 0) + (r.newValue || 0);
+      perStock[r.stock] = (perStock[r.stock] || 0) + (r.newValue || 0) * multiplier;
     });
-    const planTotal = Object.values(planStockValues).reduce((s, v) => s + v, 0);
-    if (!planTotal) return null;
+    const params = new URLSearchParams();
+    if (scaleUserId) params.set("user_ids", String(scaleUserId));
+    Object.entries(perStock).forEach(([stockId, euros]) => {
+      if (euros > 0) params.append("add", `${stockId}:${euros.toFixed(2)}`);
+    });
+    if (scalePlanOnly) params.set("plan_only", "true");
 
-    // Compute country allocations — normalize by covered weight to handle assets with no allocation data
-    const newCountryPcts = {};
-    let countryCoveredWeight = 0;
-    for (const [stockName, value] of Object.entries(planStockValues)) {
-      const weight = value / planTotal;
-      const cPcts = stockCountryPcts[stockName];
-      if (!cPcts) continue;
-      countryCoveredWeight += weight;
-      for (const [country, pct] of Object.entries(cPcts)) {
-        newCountryPcts[country] = (newCountryPcts[country] || 0) + pct * weight;
+    // Debounce typing/sliding and ignore responses that arrive out of order
+    const requestId = ++scaleRequestId.current;
+    const timer = setTimeout(async () => {
+      setScaleLoading(true);
+      try {
+        const { data } = await axiosService.get(`nala/api/etf-allocation-scale/?${params}`);
+        if (requestId === scaleRequestId.current) setScaleResult(data);
+      } catch (error) {
+        console.error("Failed to compute scaled allocation:", error);
+        if (requestId === scaleRequestId.current) message.error("Failed to compute the scaled allocation");
+      } finally {
+        if (requestId === scaleRequestId.current) setScaleLoading(false);
       }
-    }
-    // Normalize so percentages sum to 100% across covered assets
-    const countryNorm = countryCoveredWeight > 0 ? countryCoveredWeight : 1;
-    const scaledCountries = Object.entries(newCountryPcts)
-      .map(([country, percentage]) => ({ country, percentage: percentage / countryNorm, code: countryCodeMap[country] }))
-      .sort((a, b) => b.percentage - a.percentage);
-
-    // Continent allocations
-    const newContinentPcts = {};
-    for (const [country, pct] of Object.entries(newCountryPcts)) {
-      const cont = countryToContinent[country];
-      if (cont) newContinentPcts[cont] = (newContinentPcts[cont] || 0) + pct;
-    }
-    const scaledContinents = Object.entries(newContinentPcts)
-      .map(([continent, percentage]) => ({ continent, percentage: percentage / countryNorm }))
-      .sort((a, b) => b.percentage - a.percentage);
-
-    // Sector allocations — same normalization
-    const newSectorPcts = {};
-    let sectorCoveredWeight = 0;
-    for (const [stockName, value] of Object.entries(planStockValues)) {
-      const weight = value / planTotal;
-      const sPcts = stockSectorPcts[stockName];
-      if (!sPcts) continue;
-      sectorCoveredWeight += weight;
-      for (const [sector, pct] of Object.entries(sPcts)) {
-        newSectorPcts[sector] = (newSectorPcts[sector] || 0) + pct * weight;
-      }
-    }
-    const sectorNorm = sectorCoveredWeight > 0 ? sectorCoveredWeight : 1;
-    const scaledSectors = Object.entries(newSectorPcts)
-      .map(([sector, percentage]) => ({ sector, percentage: percentage / sectorNorm }))
-      .sort((a, b) => b.percentage - a.percentage);
-
-    return { countries: scaledCountries, continents: scaledContinents, sectors: scaledSectors };
-  }, [scaleOpen, computedScaleRows, countries, continents, sectors]);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [scaleOpen, computedScaleRows, scaleN, scalePlanOnly, scaleUserId]);
 
   // --- Virtual movements (editable inline; every change refreshes the comparison) ---
   const stockById = useMemo(
@@ -377,7 +382,6 @@ export default function ETFAllocation() {
   );
 
   const handleVirtualChanged = useCallback(() => {
-    setShowSim(true);
     fetchAllocation();
   }, [fetchAllocation]);
 
@@ -534,30 +538,17 @@ export default function ETFAllocation() {
   }, [virtualMovements, formatMoney]);
 
   // Use scaled data for sim columns when scale panel is open
-  const effectiveShowSim = scaleOpen ? !!scaledAllocation : showSim && hasVirtual;
-  const effectiveSimCountries = scaleOpen ? scaledAllocation?.countries : simCountries;
-  const effectiveSimContinents = scaleOpen ? scaledAllocation?.continents : simContinents;
-  const effectiveSimSectors = scaleOpen ? scaledAllocation?.sectors : simSectors;
+  const effectiveShowSim = scaleOpen ? !!scaleResult : mode === "virtual" && hasVirtual;
+  const effectiveSimCountries = scaleOpen ? scaleResult?.countries : simCountries;
+  const effectiveSimContinents = scaleOpen ? scaleResult?.continents : simContinents;
+  const effectiveSimSectors = scaleOpen ? scaleResult?.sectors : simSectors;
+  const scaleLabel = scalePlanOnly
+    ? "Saving plan"
+    : `After ${scaleN || 0} purchase${scaleN === 1 ? "" : "s"}`;
 
-  // Asset distribution bar(s): current holdings, plus virtual / saving-plan mix when comparing
-  const planAssets = useMemo(() => {
-    if (!scaleOpen) return null;
-    // Same asset types the allocation is weighted on (ETF + STOCK)
-    const byName = {};
-    computedScaleRows.forEach((r) => {
-      const type = stockById[r.stock]?.stock_type;
-      if (type && type !== "ETF" && type !== "STOCK") return;
-      byName[r.stock_name] = (byName[r.stock_name] || 0) + (r.newValue || 0);
-    });
-    const total = Object.values(byName).reduce((a, b) => a + b, 0);
-    if (!total) return null;
-    return Object.entries(byName)
-      .map(([name, value]) => ({ name, value, percentage: (value / total) * 100 }))
-      .sort((a, b) => b.value - a.value);
-  }, [scaleOpen, computedScaleRows, stockById]);
-
+  // Asset distribution bar(s): current holdings, plus virtual / scaled mix when comparing
   const distributionBars = useMemo(() => {
-    const simItems = effectiveShowSim ? (scaleOpen ? planAssets : simAssets) : null;
+    const simItems = effectiveShowSim ? (scaleOpen ? scaleResult?.assets : simAssets) : null;
     // One colour per asset across both bars: current holdings first, then sim-only ones
     const colorOf = {};
     [...assets, ...(simItems || [])].forEach((a) => {
@@ -569,9 +560,21 @@ export default function ETFAllocation() {
     if (!simItems?.length) return [{ items: withColors(assets) }];
     return [
       { label: "Current", items: withColors(assets) },
-      { label: scaleOpen ? "Saving plan" : "With virtual", items: withColors(simItems) },
+      { label: scaleOpen ? scaleLabel : "With virtual", items: withColors(simItems) },
     ];
-  }, [assets, simAssets, planAssets, effectiveShowSim, scaleOpen]);
+  }, [assets, simAssets, scaleResult, effectiveShowSim, scaleOpen, scaleLabel]);
+
+  // Scale panel summary
+  const planTotal = computedScaleRows.reduce((sum, r) => sum + (r.newValue || 0), 0);
+  const scaleAddedTotal = planTotal * (scaleN || 0);
+  const scaleAllocationBase = (scaleResult?.assets || []).reduce((sum, a) => sum + a.value, 0);
+  // The allocation is weighted on ETF + stocks only (e.g. gold ETCs are left out)
+  const scaleExcluded = computedScaleRows
+    .filter((r) => {
+      const type = stockById[r.stock]?.stock_type;
+      return type && type !== "ETF" && type !== "STOCK";
+    })
+    .map((r) => `${r.stock_name} (${stockById[r.stock].stock_type})`);
 
   const simCol = {
     title: "Sim %",
@@ -728,7 +731,17 @@ export default function ETFAllocation() {
   return (
     <div>
       <h1><PieChartIcon sx={{ fontSize: 28, verticalAlign: "middle", mr: 1, mb: "2px" }} /> ETF Allocation</h1>
-      <div style={{ marginBottom: 16, display: "flex", alignItems: "center", gap: 8 }}>
+      <div
+        style={{
+          marginBottom: 16,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 8,
+          flexWrap: "wrap",
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
         <Select
           allowClear
           placeholder="All ETFs"
@@ -753,19 +766,26 @@ export default function ETFAllocation() {
         >
           Sync
         </Button>
-        <Button
-          icon={<ScaleIcon sx={{ fontSize: 18 }} />}
-          onClick={scaleOpen ? () => setScaleOpen(false) : openScale}
-          type={scaleOpen ? "primary" : "default"}
-        >
-          Scale
-        </Button>
+        </div>
+        <Segmented
+          value={mode}
+          onChange={changeMode}
+          options={[
+            { label: "Current", value: "current" },
+            {
+              label: virtualMovements.length ? `Virtual (${virtualMovements.length})` : "Virtual",
+              value: "virtual",
+            },
+            { label: "Recurring", value: "recurring" },
+          ]}
+        />
       </div>
       {lastSync && (
         <p style={{ color: "#888", fontSize: 12, marginTop: -8 }}>
           Last sync {dayjs(lastSync).fromNow()}
         </p>
       )}
+      {mode === "virtual" && (
       <div style={{ display: "inline-block", marginBottom: 16 }}>
         <EditableTable
           columns={virtualColumns}
@@ -789,23 +809,12 @@ export default function ETFAllocation() {
           extraHeaderButtons={
             <span style={{ fontWeight: 500, marginLeft: 4 }}>Virtual movements</span>
           }
-          extraHeaderRight={
-            hasVirtual && !scaleOpen && (
-              <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <Switch
-                  checked={showSim}
-                  onChange={(checked) => setShowSim(checked)}
-                  size="small"
-                />
-                <span style={{ fontSize: 13, color: "#888" }}>Compare with virtual</span>
-              </span>
-            )
-          }
         />
       </div>
+      )}
       <div style={{ display: "flex", gap: 24 }}>
         <div style={{ flex: 1 }}>
-          <Spin spinning={loading}>
+          <Spin spinning={loading || scaleLoading} delay={200}>
             <AssetDistributionBar bars={distributionBars} />
             <Tabs
               defaultActiveKey="geography"
@@ -867,6 +876,15 @@ export default function ETFAllocation() {
             }}
           >
             <h3>Scale Saving Plan</h3>
+            <div style={{ marginBottom: 12, display: "flex", alignItems: "center", gap: 8 }}>
+              <span>User:</span>
+              <Select
+                value={scaleUserId}
+                onChange={changeScaleUser}
+                options={allUsers.map((u) => ({ value: u.id, label: u.name }))}
+                style={{ width: 160 }}
+              />
+            </div>
             <div style={{ marginBottom: 16 }}>
               <span style={{ marginRight: 8 }}>Target total (€):</span>
               <InputNumber
@@ -881,6 +899,52 @@ export default function ETFAllocation() {
                 parser={(v) => v?.replace(/\./g, "")}
               />
             </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <span>Purchases (N):</span>
+              <InputNumber
+                value={scaleN}
+                onChange={setScaleN}
+                min={1}
+                max={600}
+                precision={0}
+                disabled={scalePlanOnly}
+                style={{ width: 80 }}
+              />
+              <Tooltip title="Allocation of the saving plan on its own: where the portfolio converges after many purchases">
+                <Checkbox
+                  checked={scalePlanOnly}
+                  onChange={(e) => setScalePlanOnly(e.target.checked)}
+                >
+                  ∞
+                </Checkbox>
+              </Tooltip>
+            </div>
+            <Slider
+              min={1}
+              max={60}
+              value={Math.min(scaleN || 1, 60)}
+              onChange={setScaleN}
+              disabled={scalePlanOnly}
+              marks={{ 1: "1", 12: "12", 24: "24", 36: "36", 48: "48", 60: "60" }}
+            />
+            <div style={{ fontSize: 12, color: "#888", marginBottom: 16 }}>
+              {scalePlanOnly ? (
+                <div>Saving plan alone, without the current holdings</div>
+              ) : (
+                <>
+                  <div>
+                    Added: {formatMoney(scaleAddedTotal, 2)} ({scaleN || 0} × {formatMoney(planTotal, 2)}),
+                    at today's prices
+                  </div>
+                  {scaleResult && (
+                    <div>ETF + stocks after: {formatMoney(scaleAllocationBase, 2)}</div>
+                  )}
+                </>
+              )}
+              {scaleExcluded.length > 0 && (
+                <div>Not part of the allocation: {scaleExcluded.join(", ")}</div>
+              )}
+            </div>
             <Table
               dataSource={computedScaleRows}
               columns={[
@@ -889,6 +953,15 @@ export default function ETFAllocation() {
                   dataIndex: "stock_name",
                   key: "stock_name",
                   ellipsis: true,
+                  render: (name, record) =>
+                    scaleDuplicatedStocks.has(record.stock) ? (
+                      <>
+                        {name}{" "}
+                        <span style={{ color: "#888", fontSize: 12 }}>· {record.platform_name}</span>
+                      </>
+                    ) : (
+                      name
+                    ),
                 },
                 {
                   title: "%",
@@ -959,7 +1032,7 @@ export default function ETFAllocation() {
                 justifyContent: "flex-end",
               }}
             >
-              <Button onClick={() => setScaleOpen(false)}>Cancel</Button>
+              <Button onClick={() => changeMode("current")}>Cancel</Button>
               <Button
                 type="primary"
                 loading={scaleSaving}
