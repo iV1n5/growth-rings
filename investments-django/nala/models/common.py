@@ -161,6 +161,85 @@ class Stock(models.Model):
 
         return None
 
+    # A working ticker is re-checked rarely; a failing one soon, so a fix (or
+    # a transient Yahoo outage) shows up without waiting hours.
+    YAHOO_CHECK_TTL_OK = 6 * 3600
+    YAHOO_CHECK_TTL_FAIL = 15 * 60
+
+    def check_yahoo_availability(self, refresh=False):
+        """Probe Yahoo Finance the way the rest of the app consumes it:
+
+        - quote: ``current_market_value`` (Portfolio, Performance, saving plan…);
+          without it ``current_value`` falls back to the last movement price.
+        - history: daily closes over the last month with volume > 0 — the
+          history charts persist only those (``_refresh_price_history`` skips
+          volume=0 rows), so a ticker returning only volume=0 days draws nothing.
+
+        Cached per ticker (editing the ticker means a fresh check); pass
+        ``refresh=True`` to bypass the cache.
+        """
+        ticker = (self.ticker or "").strip()
+        result = {
+            "ticker": ticker or None,
+            "available": False,
+            "quote": False,
+            "price": None,
+            "history": False,
+            "last_close_date": None,
+            "message": "",
+            "checked_at": timezone.now().isoformat(),
+        }
+        if not ticker:
+            result["message"] = "No ticker set: prices fall back to the last movement and charts stay empty."
+            return result
+
+        cache_key = f"yahoo_check_{ticker}"
+        if refresh:
+            cache.delete(f"stock_price_{ticker}")
+        else:
+            cached = cache.get(cache_key)
+            if cached:
+                return cached
+
+        try:
+            price = self.current_market_value
+        except Exception:
+            price = None
+        if price:
+            result["quote"] = True
+            result["price"] = float(price)
+
+        history_rows = 0
+        try:
+            hist = yf.Ticker(ticker).history(period="1mo")
+            history_rows = len(hist)
+            if history_rows and "Volume" in hist:
+                traded = hist[hist["Volume"] > 0]
+                if len(traded):
+                    result["history"] = True
+                    result["last_close_date"] = traded.index[-1].date().isoformat()
+        except Exception:
+            pass
+
+        result["available"] = result["quote"] and result["history"]
+        if result["available"]:
+            result["message"] = "Live price and daily history available."
+        elif not result["quote"] and not history_rows:
+            result["message"] = f"'{ticker}' not found on Yahoo Finance."
+        elif not result["quote"]:
+            result["message"] = "No live price: the current value will fall back to the last movement price."
+        elif history_rows:
+            result["message"] = "Yahoo returns only volume=0 days in the last month, which the charts skip."
+        else:
+            result["message"] = "Live price OK, but no daily history in the last month: charts will be empty."
+
+        cache.set(
+            cache_key,
+            result,
+            self.YAHOO_CHECK_TTL_OK if result["available"] else self.YAHOO_CHECK_TTL_FAIL,
+        )
+        return result
+
 
 class StockPriceHistory(models.Model):
     """Persistent cache for historical daily closing prices fetched from Yahoo Finance."""

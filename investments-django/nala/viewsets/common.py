@@ -1,5 +1,7 @@
 from rest_framework import viewsets
+from rest_framework.decorators import action
 from rest_framework.filters import SearchFilter
+from rest_framework.response import Response
 from django.db.models import Q
 from django.db.models.functions import Cast
 from django.db.models import CharField
@@ -66,6 +68,14 @@ class StockViewSet(viewsets.ModelViewSet):
 
     filter_backends = [SearchFilter]
     search_fields = ["ticker", "isin", "name", "country", "sector"]
+
+    @action(detail=True, methods=["get"], url_path="yahoo-check")
+    def yahoo_check(self, request, pk=None):
+        """Whether the asset's ticker works with Yahoo Finance (live price +
+        daily history). Its own endpoint, not a serializer field, so the stock
+        list — also used by other pages' selects — doesn't wait on it."""
+        refresh = request.query_params.get("refresh", "false").lower() == "true"
+        return Response(self.get_object().check_yahoo_availability(refresh=refresh))
 
 
 class SavingsAccountViewSet(viewsets.ModelViewSet):
