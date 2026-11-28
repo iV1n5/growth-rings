@@ -5,6 +5,7 @@ import SyncIcon from "@mui/icons-material/Sync";
 import ArrowDropUpIcon from "@mui/icons-material/ArrowDropUp";
 import ArrowDropDownIcon from "@mui/icons-material/ArrowDropDown";
 import PieChartIcon from "@mui/icons-material/PieChart";
+import { LockOutlined, UnlockOutlined } from "@ant-design/icons";
 import { useUserFilter } from "../../hooks/userFilterContext";
 import { usePrivacy } from "../../hooks/privacyContext";
 import { roundDecimal, useMovementValueDerivation } from "../../hooks/useMovementValueDerivation";
@@ -22,6 +23,119 @@ const formatNumber = (value, decimals = 2) => {
     maximumFractionDigits: decimals,
   });
 };
+
+const euroInputFormatter = (v) => {
+  if (v === undefined || v === null || v === "") return "";
+  const [int, dec] = String(v).split(".");
+  return int.replace(/\B(?=(\d{3})+(?!\d))/g, ".") + (dec !== undefined ? `,${dec}` : "");
+};
+const euroInputParser = (v) => (v || "").replace(/\./g, "").replace(",", ".");
+
+// Split an integer `amount` across `weights` proportionally, as integers that add up
+// exactly to `amount` (largest remainder). All-zero weights → equal split.
+const distributeInteger = (amount, weights) => {
+  const n = weights.length;
+  if (!n || amount <= 0) return weights.map(() => 0);
+  let w = weights.map((x) => Math.max(0, x || 0));
+  let sum = w.reduce((a, b) => a + b, 0);
+  if (sum <= 0) {
+    w = w.map(() => 1);
+    sum = n;
+  }
+  const raw = w.map((x) => (x / sum) * amount);
+  const result = raw.map(Math.floor);
+  const rest = amount - result.reduce((a, b) => a + b, 0);
+  raw
+    .map((r, i) => [r - result[i], i])
+    .sort((a, b) => b[0] - a[0])
+    .slice(0, rest)
+    .forEach(([, i]) => {
+      result[i] += 1;
+    });
+  return result;
+};
+
+// Saving-plan rows hold integer € amounts that always add up to `target`.
+// Locked rows keep their amount; the other unlocked rows absorb the difference,
+// in proportion to their current amounts. Optionally sets row `editedId` first.
+const rebalanceScaleRows = (rows, target, editedId = null, editedValue = 0) => {
+  const lockedSum = rows
+    .filter((r) => r.locked && r.id !== editedId)
+    .reduce((sum, r) => sum + r.value, 0);
+  const free = rows.filter((r) => !r.locked && r.id !== editedId);
+  const available = Math.max(0, target - lockedSum);
+  const values = {};
+  let remaining = available;
+  if (editedId != null) {
+    // With no other unlocked row to absorb the difference, the edited row takes what is left
+    const edited = free.length
+      ? Math.min(Math.max(0, Math.round(editedValue || 0)), available)
+      : available;
+    values[editedId] = edited;
+    remaining = available - edited;
+  }
+  distributeInteger(remaining, free.map((r) => r.value)).forEach((v, i) => {
+    values[free[i].id] = v;
+  });
+  return rows.map((r) => (r.id in values ? { ...r, value: values[r.id] } : r));
+};
+
+// InputNumber that applies its value shortly after the user stops typing (or
+// pressing ↑/↓), and immediately on Enter / blur. `onEditStart` / `onEditEnd`
+// bracket one editing session so the caller can compute every intermediate
+// value from the same starting point.
+function CommitInputNumber({ value, onCommit, onEditStart, onEditEnd, delay = 250, ...props }) {
+  const [draft, setDraft] = useState(undefined);
+  const draftRef = useRef(undefined);
+  const lastCommitted = useRef(undefined);
+  const editing = useRef(false);
+  const timer = useRef(null);
+  // Always call the latest callbacks, even from a pending timer
+  const callbacks = useRef({});
+  callbacks.current = { onCommit, onEditStart, onEditEnd };
+
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  const commit = (v) => {
+    if (v === undefined || v === lastCommitted.current) return;
+    lastCommitted.current = v;
+    callbacks.current.onCommit(v ?? 0);
+  };
+
+  const handleChange = (v) => {
+    if (!editing.current) {
+      editing.current = true;
+      lastCommitted.current = undefined;
+      callbacks.current.onEditStart?.();
+    }
+    draftRef.current = v;
+    setDraft(v);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => commit(v), delay);
+  };
+
+  const finish = () => {
+    clearTimeout(timer.current);
+    const next = draftRef.current;
+    draftRef.current = undefined;
+    setDraft(undefined);
+    if (next !== undefined && next !== value) commit(next);
+    if (editing.current) {
+      editing.current = false;
+      callbacks.current.onEditEnd?.();
+    }
+  };
+
+  return (
+    <InputNumber
+      {...props}
+      value={draft === undefined ? value : draft}
+      onChange={handleChange}
+      onBlur={finish}
+      onPressEnter={finish}
+    />
+  );
+}
 
 const countryCodeToFlag = (code) => {
   if (!code) return "";
@@ -229,19 +343,16 @@ export default function ETFAllocation() {
       const res = await axiosService.get("nala/api/stock-templates/", {
         params: { user_ids: String(userId) },
       });
-      const templates = res.data;
-      const total = templates.reduce((s, t) => s + Number(t.value || 0), 0);
-      setScaleRows(
-        templates.map((t) => ({
-          id: t.id,
-          stock: t.stock,
-          stock_name: t.stock_name || t.stock_ticker || "",
-          platform_name: t.trading_platform_name || "",
-          originalValue: Number(t.value || 0),
-          percentage: total ? (Number(t.value || 0) / total) * 100 : 0,
-        })),
-      );
-      setScaleTarget(Math.round(total));
+      const rows = res.data.map((t) => ({
+        id: t.id,
+        stock: t.stock,
+        stock_name: t.stock_name || t.stock_ticker || "",
+        platform_name: t.trading_platform_name || "",
+        value: Math.round(Number(t.value || 0)),
+        locked: false,
+      }));
+      setScaleRows(rows);
+      setScaleTarget(rows.reduce((sum, r) => sum + r.value, 0));
       return true;
     } catch (error) {
       console.error("Failed to fetch templates:", error);
@@ -288,23 +399,53 @@ export default function ETFAllocation() {
     return new Set(Object.keys(counts).filter((k) => counts[k] > 1).map(Number));
   }, [scaleRows]);
 
-  const scaleTotal = useMemo(
-    () => scaleRows.reduce((s, r) => s + r.percentage, 0),
-    [scaleRows],
-  );
-
+  // Amounts are the source of truth; percentages are derived from them
   const computedScaleRows = useMemo(() => {
-    if (!scaleTarget || !scaleTotal) return scaleRows;
+    const sum = scaleRows.reduce((acc, r) => acc + r.value, 0);
     return scaleRows.map((r) => ({
       ...r,
-      newValue: (r.percentage / scaleTotal) * scaleTarget,
+      newValue: r.value,
+      percentage: sum ? (r.value / sum) * 100 : 0,
     }));
-  }, [scaleRows, scaleTarget, scaleTotal]);
+  }, [scaleRows]);
 
-  const handleScalePercentageChange = useCallback((id, newPct) => {
-    setScaleRows((prev) =>
-      prev.map((r) => (r.id === id ? { ...r, percentage: newPct ?? 0 } : r)),
-    );
+  const scaleTotal = computedScaleRows.reduce((sum, r) => sum + r.percentage, 0);
+  const scaleLockedSum = scaleRows.filter((r) => r.locked).reduce((sum, r) => sum + r.value, 0);
+  const scaleHasFreeRows = scaleRows.some((r) => !r.locked);
+
+  // While an input is being edited, every intermediate value is applied to the rows
+  // as they were when the edit started, so integer rounding never piles up
+  // (e.g. a target briefly at "2" on the way to "2000" doesn't flatten the plan)
+  const scaleEditBase = useRef(null);
+  const startScaleEdit = useCallback(() => {
+    scaleEditBase.current = { rows: scaleRows, target: scaleTarget || 0 };
+  }, [scaleRows, scaleTarget]);
+  const endScaleEdit = useCallback(() => {
+    scaleEditBase.current = null;
+  }, []);
+  const scaleBase = () => scaleEditBase.current ?? { rows: scaleRows, target: scaleTarget || 0 };
+
+  const handleScaleValueChange = (id, value) => {
+    const { rows, target } = scaleBase();
+    setScaleRows(rebalanceScaleRows(rows, target, id, value));
+  };
+
+  const handleScalePercentageChange = (id, pct) => {
+    const { rows, target } = scaleBase();
+    setScaleRows(rebalanceScaleRows(rows, target, id, Math.round(((pct || 0) / 100) * target)));
+  };
+
+  const handleScaleTargetChange = (value) => {
+    const { rows } = scaleBase();
+    // Locked amounts can't shrink, so the target can't go below their sum
+    const lockedSum = rows.filter((r) => r.locked).reduce((sum, r) => sum + r.value, 0);
+    const target = Math.max(Math.round(value || 0), lockedSum);
+    setScaleTarget(target);
+    setScaleRows(rebalanceScaleRows(rows, target));
+  };
+
+  const toggleScaleLock = useCallback((id) => {
+    setScaleRows((prev) => prev.map((r) => (r.id === id ? { ...r, locked: !r.locked } : r)));
   }, []);
 
   const handleScaleSave = useCallback(async () => {
@@ -312,7 +453,7 @@ export default function ETFAllocation() {
     try {
       const updates = computedScaleRows.map((r) =>
         axiosService.patch(`nala/api/stock-templates/${r.id}/`, {
-          value: r.newValue.toFixed(2),
+          value: r.value,
         }),
       );
       await Promise.all(updates);
@@ -367,7 +508,7 @@ export default function ETFAllocation() {
       } finally {
         if (requestId === scaleRequestId.current) setScaleLoading(false);
       }
-    }, 300);
+    }, 250);
     return () => clearTimeout(timer);
   }, [scaleOpen, computedScaleRows, scaleN, scalePlanOnly, scaleUserId]);
 
@@ -869,7 +1010,7 @@ export default function ETFAllocation() {
         {scaleOpen && (
           <div
             style={{
-              width: 380,
+              width: 420,
               flexShrink: 0,
               borderLeft: "1px solid #f0f0f0",
               paddingLeft: 24,
@@ -887,16 +1028,18 @@ export default function ETFAllocation() {
             </div>
             <div style={{ marginBottom: 16 }}>
               <span style={{ marginRight: 8 }}>Target total (€):</span>
-              <InputNumber
+              <CommitInputNumber
                 value={scaleTarget}
-                onChange={setScaleTarget}
-                min={0}
+                onCommit={handleScaleTargetChange}
+                onEditStart={startScaleEdit}
+                onEditEnd={endScaleEdit}
+                min={scaleLockedSum}
                 step={100}
+                precision={0}
+                disabled={!scaleHasFreeRows}
                 style={{ width: 140 }}
-                formatter={(v) =>
-                  v?.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".")
-                }
-                parser={(v) => v?.replace(/\./g, "")}
+                formatter={euroInputFormatter}
+                parser={euroInputParser}
               />
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -933,11 +1076,11 @@ export default function ETFAllocation() {
               ) : (
                 <>
                   <div>
-                    Added: {formatMoney(scaleAddedTotal, 2)} ({scaleN || 0} × {formatMoney(planTotal, 2)}),
+                    Added: {formatMoney(scaleAddedTotal, 0)} ({scaleN || 0} × {formatMoney(planTotal, 0)}),
                     at today's prices
                   </div>
                   {scaleResult && (
-                    <div>ETF + stocks after: {formatMoney(scaleAllocationBase, 2)}</div>
+                    <div>ETF + stocks after: {formatMoney(scaleAllocationBase, 0)}</div>
                   )}
                 </>
               )}
@@ -970,16 +1113,17 @@ export default function ETFAllocation() {
                   align: "right",
                   width: 90,
                   render: (val, record) => (
-                    <InputNumber
+                    <CommitInputNumber
                       size="small"
                       min={0}
                       max={100}
                       step={1}
                       precision={2}
                       value={val}
-                      onChange={(v) =>
-                        handleScalePercentageChange(record.id, v)
-                      }
+                      onCommit={(v) => handleScalePercentageChange(record.id, v)}
+                      onEditStart={startScaleEdit}
+                      onEditEnd={endScaleEdit}
+                      disabled={record.locked}
                       suffix="%"
                       style={{ width: 80 }}
                       className="input-align-right"
@@ -992,9 +1136,53 @@ export default function ETFAllocation() {
                   dataIndex: "newValue",
                   key: "newValue",
                   align: "right",
-                  width: 100,
-                  render: (v) =>
-                    v != null ? "€ " + formatNumber(v, 2) : "",
+                  width: 110,
+                  render: (v, record) => (
+                    <CommitInputNumber
+                      size="small"
+                      min={0}
+                      step={10}
+                      precision={0}
+                      value={v}
+                      onCommit={(val) => handleScaleValueChange(record.id, val)}
+                      onEditStart={startScaleEdit}
+                      onEditEnd={endScaleEdit}
+                      disabled={record.locked}
+                      formatter={euroInputFormatter}
+                      parser={euroInputParser}
+                      suffix="€"
+                      style={{ width: 100 }}
+                      className="input-align-right"
+                      controls={false}
+                    />
+                  ),
+                },
+                {
+                  key: "lock",
+                  align: "center",
+                  width: 36,
+                  render: (_, record) => (
+                    <Tooltip
+                      title={
+                        record.locked
+                          ? "Unlock amount"
+                          : "Lock amount: kept as is when the other amounts are redistributed"
+                      }
+                    >
+                      <Button
+                        type="text"
+                        size="small"
+                        onClick={() => toggleScaleLock(record.id)}
+                        icon={
+                          record.locked ? (
+                            <LockOutlined />
+                          ) : (
+                            <UnlockOutlined style={{ color: "#bbb" }} />
+                          )
+                        }
+                      />
+                    </Tooltip>
+                  ),
                 },
               ]}
               rowKey="id"
@@ -1012,15 +1200,9 @@ export default function ETFAllocation() {
                     {formatNumber(scaleTotal, 2)} %
                   </Table.Summary.Cell>
                   <Table.Summary.Cell index={2} align="right">
-                    {"€ " +
-                      formatNumber(
-                        computedScaleRows.reduce(
-                          (s, r) => s + (r.newValue || 0),
-                          0,
-                        ),
-                        2,
-                      )}
+                    {"€ " + formatNumber(planTotal, 0)}
                   </Table.Summary.Cell>
+                  <Table.Summary.Cell index={3} />
                 </Table.Summary.Row>
               )}
             />
