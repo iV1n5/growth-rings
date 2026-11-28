@@ -24,6 +24,34 @@ const formatNumber = (value, decimals = 2) => {
   });
 };
 
+// The page remembers its mode (and the last saving-plan user) in this browser;
+// the Scale form itself is saved per plan user on the backend (UserPreference)
+const MODE_STORAGE_KEY = "etfAllocation.mode";
+const SCALE_USER_STORAGE_KEY = "etfAllocation.scaleUserId";
+const SCALE_DRAFT_VERSION = 1;
+const scaleDraftUrl = (userId) => `nala/api/preferences/etf-scale-draft-${userId}/`;
+const buildScaleDraft = (rows, n, planOnly) => ({
+  version: SCALE_DRAFT_VERSION,
+  n,
+  planOnly,
+  rows: Object.fromEntries(rows.map((r) => [r.id, { value: r.value, locked: r.locked }])),
+});
+
+const readStorage = (key) => {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+};
+const writeStorage = (key, value) => {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // storage unavailable (private mode, quota): just don't remember
+  }
+};
+
 const euroInputFormatter = (v) => {
   if (v === undefined || v === null || v === "") return "";
   const [int, dec] = String(v).split(".");
@@ -236,7 +264,7 @@ export default function ETFAllocation() {
   const [syncStockId, setSyncStockId] = useState(null);
   const [syncSource, setSyncSource] = useState("justetf");
 
-  const { userIdsParam, effectiveUserIds, selectedUserIds, currentUserId, users: allUsers } = useUserFilter();
+  const { userIdsParam, effectiveUserIds, selectedUserIds, currentUserId, users: allUsers, loaded: usersLoaded } = useUserFilter();
   const userIdsCsv = effectiveUserIds.join(",");
   const { formatMoney } = usePrivacy();
   const { computeDerived, resetEditOrder } = useMovementValueDerivation();
@@ -338,21 +366,59 @@ export default function ETFAllocation() {
   const [scaleRows, setScaleRows] = useState([]);
   const [scaleSaving, setScaleSaving] = useState(false);
 
+  const [scaleN, setScaleN] = useState(1);
+  const [scalePlanOnly, setScalePlanOnly] = useState(false);
+
+  // Scale draft persistence: which user's draft is loaded, the JSON last saved,
+  // and the change waiting for the debounce
+  const scaleDraftLoadedFor = useRef(null);
+  const scaleDraftSaved = useRef(null);
+  const scaleDraftPending = useRef(null);
+
+  const flushScaleDraft = useCallback(() => {
+    const pending = scaleDraftPending.current;
+    scaleDraftPending.current = null;
+    if (!pending || pending.json === scaleDraftSaved.current) return;
+    scaleDraftSaved.current = pending.json;
+    axiosService.put(pending.url, { value: pending.value }).catch((error) => {
+      console.error("Failed to save the saving-plan draft:", error);
+      scaleDraftSaved.current = null;
+    });
+  }, []);
+
+  // Rows carry the saved template amount (`current`) and the draft amount (`value`);
+  // the draft, if any, is restored from the backend
   const loadScaleTemplates = useCallback(async (userId) => {
     try {
-      const res = await axiosService.get("nala/api/stock-templates/", {
-        params: { user_ids: String(userId) },
+      const [templatesRes, draftRes] = await Promise.all([
+        axiosService.get("nala/api/stock-templates/", { params: { user_ids: String(userId) } }),
+        axiosService.get(scaleDraftUrl(userId)).catch(() => null),
+      ]);
+      const saved = draftRes?.data?.value;
+      const draft = saved?.version === SCALE_DRAFT_VERSION ? saved : null;
+      const rows = templatesRes.data.map((t) => {
+        const current = Math.round(Number(t.value || 0));
+        const draftRow = draft?.rows?.[t.id];
+        return {
+          id: t.id,
+          stock: t.stock,
+          stock_name: t.stock_name || t.stock_ticker || "",
+          platform_name: t.trading_platform_name || "",
+          current,
+          value: draftRow ? Math.max(0, Math.round(Number(draftRow.value) || 0)) : current,
+          locked: draftRow ? !!draftRow.locked : false,
+        };
       });
-      const rows = res.data.map((t) => ({
-        id: t.id,
-        stock: t.stock,
-        stock_name: t.stock_name || t.stock_ticker || "",
-        platform_name: t.trading_platform_name || "",
-        value: Math.round(Number(t.value || 0)),
-        locked: false,
-      }));
+      const n = draft?.n ?? null;
+      const planOnly = draft?.planOnly ?? null;
       setScaleRows(rows);
       setScaleTarget(rows.reduce((sum, r) => sum + r.value, 0));
+      if (n != null) setScaleN(n);
+      if (planOnly != null) setScalePlanOnly(planOnly);
+      scaleDraftSaved.current = draft
+        ? JSON.stringify(buildScaleDraft(rows, n ?? 1, !!planOnly))
+        : null;
+      scaleDraftLoadedFor.current = userId;
       return true;
     } catch (error) {
       console.error("Failed to fetch templates:", error);
@@ -362,32 +428,52 @@ export default function ETFAllocation() {
   }, []);
 
   const openScale = useCallback(async () => {
-    // Default to the user picked in the global filter, if exactly one; otherwise me
-    const userId = selectedUserIds.length === 1 ? selectedUserIds[0] : currentUserId;
+    // The user picked in the global filter if exactly one, else the last one used here, else me
+    const remembered = Number(readStorage(SCALE_USER_STORAGE_KEY));
+    const userId =
+      selectedUserIds.length === 1
+        ? selectedUserIds[0]
+        : allUsers.some((u) => u.id === remembered)
+          ? remembered
+          : currentUserId;
     if (!userId || !(await loadScaleTemplates(userId))) return false;
     setScaleUserId(userId);
+    writeStorage(SCALE_USER_STORAGE_KEY, String(userId));
     setScaleOpen(true);
     return true;
-  }, [selectedUserIds, currentUserId, loadScaleTemplates]);
+  }, [selectedUserIds, allUsers, currentUserId, loadScaleTemplates]);
 
   const changeMode = useCallback(
     async (next) => {
       if (next === "recurring") {
         if (!(await openScale())) return;
       } else {
+        flushScaleDraft();
         setScaleOpen(false);
       }
       setMode(next);
+      writeStorage(MODE_STORAGE_KEY, next);
     },
-    [openScale],
+    [openScale, flushScaleDraft],
   );
+
+  // Back on the page: restore the mode left last time (once the users are known)
+  const modeRestored = useRef(false);
+  useEffect(() => {
+    if (modeRestored.current || !usersLoaded) return;
+    modeRestored.current = true;
+    const saved = readStorage(MODE_STORAGE_KEY);
+    if (saved === "virtual" || saved === "recurring") changeMode(saved);
+  }, [usersLoaded, changeMode]);
 
   const changeScaleUser = useCallback(
     (userId) => {
+      flushScaleDraft();
       setScaleUserId(userId);
+      writeStorage(SCALE_USER_STORAGE_KEY, String(userId));
       loadScaleTemplates(userId);
     },
-    [loadScaleTemplates],
+    [flushScaleDraft, loadScaleTemplates],
   );
 
   // Same stock on several platforms → show the platform to tell the rows apart
@@ -448,6 +534,15 @@ export default function ETFAllocation() {
     setScaleRows((prev) => prev.map((r) => (r.id === id ? { ...r, locked: !r.locked } : r)));
   }, []);
 
+  const scaleIsModified = scaleRows.some((r) => r.value !== r.current || r.locked);
+
+  // Back to the saving plan as it is saved (draft amounts and locks dropped)
+  const handleScaleReset = useCallback(() => {
+    const rows = scaleRows.map((r) => ({ ...r, value: r.current, locked: false }));
+    setScaleRows(rows);
+    setScaleTarget(rows.reduce((sum, r) => sum + r.value, 0));
+  }, [scaleRows]);
+
   const handleScaleSave = useCallback(async () => {
     setScaleSaving(true);
     try {
@@ -457,6 +552,7 @@ export default function ETFAllocation() {
         }),
       );
       await Promise.all(updates);
+      setScaleRows((prev) => prev.map((r) => ({ ...r, current: r.value })));
       message.success("Saving plan scaled successfully");
     } catch (error) {
       console.error("Scale save failed:", error);
@@ -470,8 +566,6 @@ export default function ETFAllocation() {
   // movements ignored), at today's prices. "∞" (plan only) weights the plan on
   // its own, i.e. where the allocation converges after many purchases.
   // Computed server-side with the same function as the real allocation.
-  const [scaleN, setScaleN] = useState(1);
-  const [scalePlanOnly, setScalePlanOnly] = useState(false);
   const [scaleResult, setScaleResult] = useState(null);
   const [scaleLoading, setScaleLoading] = useState(false);
   const scaleRequestId = useRef(0);
@@ -686,6 +780,23 @@ export default function ETFAllocation() {
   const scaleLabel = scalePlanOnly
     ? "Saving plan"
     : `After ${scaleN || 0} purchase${scaleN === 1 ? "" : "s"}`;
+
+  // Autosave the Scale form for its plan user, so it is there when coming back
+  useEffect(() => {
+    if (!scaleOpen || !scaleUserId || scaleDraftLoadedFor.current !== scaleUserId) return undefined;
+    const value = buildScaleDraft(scaleRows, scaleN, scalePlanOnly);
+    const json = JSON.stringify(value);
+    if (json === scaleDraftSaved.current) {
+      scaleDraftPending.current = null;
+      return undefined;
+    }
+    scaleDraftPending.current = { url: scaleDraftUrl(scaleUserId), value, json };
+    const timer = setTimeout(flushScaleDraft, 700);
+    return () => clearTimeout(timer);
+  }, [scaleOpen, scaleUserId, scaleRows, scaleN, scalePlanOnly, flushScaleDraft]);
+
+  // Leaving the page with a change still waiting for the debounce: save it now
+  useEffect(() => flushScaleDraft, [flushScaleDraft]);
 
   // Asset distribution bar(s): current holdings, plus virtual / scaled mix when comparing
   const distributionBars = useMemo(() => {
@@ -1010,7 +1121,7 @@ export default function ETFAllocation() {
         {scaleOpen && (
           <div
             style={{
-              width: 420,
+              width: 480,
               flexShrink: 0,
               borderLeft: "1px solid #f0f0f0",
               paddingLeft: 24,
@@ -1158,6 +1269,20 @@ export default function ETFAllocation() {
                   ),
                 },
                 {
+                  title: "Current",
+                  dataIndex: "current",
+                  key: "current",
+                  align: "right",
+                  width: 70,
+                  render: (v, record) => (
+                    <Tooltip title="Amount currently saved in the saving plan">
+                      <span style={{ color: record.value !== v ? "#595959" : "#bbb" }}>
+                        {formatNumber(v, 0)}
+                      </span>
+                    </Tooltip>
+                  ),
+                },
+                {
                   key: "lock",
                   align: "center",
                   width: 36,
@@ -1202,7 +1327,10 @@ export default function ETFAllocation() {
                   <Table.Summary.Cell index={2} align="right">
                     {"€ " + formatNumber(planTotal, 0)}
                   </Table.Summary.Cell>
-                  <Table.Summary.Cell index={3} />
+                  <Table.Summary.Cell index={3} align="right">
+                    {formatNumber(scaleRows.reduce((sum, r) => sum + r.current, 0), 0)}
+                  </Table.Summary.Cell>
+                  <Table.Summary.Cell index={4} />
                 </Table.Summary.Row>
               )}
             />
@@ -1214,7 +1342,12 @@ export default function ETFAllocation() {
                 justifyContent: "flex-end",
               }}
             >
-              <Button onClick={() => changeMode("current")}>Cancel</Button>
+              <Tooltip title="Back to the saving plan as currently saved">
+                <Button onClick={handleScaleReset} disabled={!scaleIsModified}>
+                  Reset
+                </Button>
+              </Tooltip>
+              <Button onClick={() => changeMode("current")}>Close</Button>
               <Button
                 type="primary"
                 loading={scaleSaving}
