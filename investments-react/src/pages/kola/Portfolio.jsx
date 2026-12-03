@@ -296,7 +296,7 @@ export default function Portfolio() {
       title: "Yearly %",
       dataIndex: "annualized_return",
       key: "annualized_return",
-      width: "7em",
+      width: "8em",
       align: "right",
       sorter: createNumberSorter("annualized_return"),
       showSorterTooltip: false,
