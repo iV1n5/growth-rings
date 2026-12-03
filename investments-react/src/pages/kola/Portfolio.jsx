@@ -77,7 +77,7 @@ export default function Portfolio() {
   const [includeVirtual, setIncludeVirtual] = useState(false);
   const { formatMoney } = usePrivacy();
   const { effectiveUserIds } = useUserFilter();
-  const { selectedPlatformIds, setSelectedPlatformIds } = usePortfolioFilter();
+  const { selectedPlatformIds, setSelectedPlatformIds, selectedTypes, setSelectedTypes } = usePortfolioFilter();
 
   useEffect(() => {
     axiosService.get("nala/api/trading-platforms/").then((res) => {
@@ -105,15 +105,21 @@ export default function Portfolio() {
     fetchData();
   }, [fetchData]);
 
+  // Type filter is applied client-side: every row already carries its `type`.
+  const filteredData = useMemo(
+    () => (selectedTypes.length > 0 ? data.filter((record) => selectedTypes.includes(record.type)) : data),
+    [data, selectedTypes],
+  );
+
   const totalCurrentValue = useMemo(
-    () => data.reduce((acc, record) => acc + (record.current_value || 0), 0),
-    [data],
+    () => filteredData.reduce((acc, record) => acc + (record.current_value || 0), 0),
+    [filteredData],
   );
 
   const granularDistribution = useMemo(() => {
-    if (!totalCurrentValue || data.length === 0) return [];
+    if (!totalCurrentValue || filteredData.length === 0) return [];
     const byType = {};
-    data.forEach((record) => {
+    filteredData.forEach((record) => {
       const type = record.type || "Other";
       byType[type] = (byType[type] || 0) + (record.current_value || 0);
     });
@@ -123,12 +129,12 @@ export default function Portfolio() {
       percentage: (byType[type] / totalCurrentValue) * 100,
       color: TYPE_HEX[type] || "#8c8c8c",
     }));
-  }, [data, totalCurrentValue]);
+  }, [filteredData, totalCurrentValue]);
 
   const macroDistribution = useMemo(() => {
-    if (!totalCurrentValue || data.length === 0) return [];
+    if (!totalCurrentValue || filteredData.length === 0) return [];
     const byGroup = {};
-    data.forEach((record) => {
+    filteredData.forEach((record) => {
       const group = MACRO_GROUPS[record.type] || "Other";
       byGroup[group] = (byGroup[group] || 0) + (record.current_value || 0);
     });
@@ -138,12 +144,12 @@ export default function Portfolio() {
       percentage: (byGroup[group] / totalCurrentValue) * 100,
       color: MACRO_HEX[group] || "#8c8c8c",
     }));
-  }, [data, totalCurrentValue]);
+  }, [filteredData, totalCurrentValue]);
 
   const summaryData = useMemo(() => {
-    if (data.length === 0) return {};
+    if (filteredData.length === 0) return {};
 
-    const totals = data.reduce(
+    const totals = filteredData.reduce(
       (acc, record) => ({
         invested: acc.invested + (record.invested || 0),
         interest_value_net:
@@ -177,7 +183,7 @@ export default function Portfolio() {
       annualized_return: totalAnnualizedReturn != null ? <Text type={totalAnnualizedReturn > 0 ? "success" : totalAnnualizedReturn < 0 ? "danger" : undefined}>{formatNumber(totalAnnualizedReturn, 2)} %</Text> : "",
       allocation: "100,00 %",
     };
-  }, [data, formatMoney]);
+  }, [filteredData, formatMoney]);
 
   const summaryRows = useMemo(
     () => [
@@ -296,7 +302,7 @@ export default function Portfolio() {
       title: "Yearly %",
       dataIndex: "annualized_return",
       key: "annualized_return",
-      width: "8em",
+      width: "9em",
       align: "right",
       sorter: createNumberSorter("annualized_return"),
       showSorterTooltip: false,
@@ -329,6 +335,27 @@ export default function Portfolio() {
           onChange={setSelectedPlatformIds}
           style={{ minWidth: 400 }}
           options={platforms.map((p) => ({ value: p.id, label: p.name }))}
+          maxTagCount="responsive"
+        />
+        <Select
+          mode="multiple"
+          allowClear
+          placeholder="All types"
+          value={selectedTypes}
+          onChange={setSelectedTypes}
+          style={{ minWidth: 250 }}
+          options={TYPE_ORDER.map((type) => ({ value: type, label: TYPE_LABELS[type] }))}
+          tagRender={({ value, label, closable, onClose }) => (
+            <Tag
+              color={TAG_COLORS[value]}
+              closable={closable}
+              onClose={onClose}
+              onMouseDown={(e) => e.preventDefault()}
+              style={{ marginInlineEnd: 4 }}
+            >
+              {label}
+            </Tag>
+          )}
           maxTagCount="responsive"
         />
         <div>
@@ -402,7 +429,7 @@ export default function Portfolio() {
       <EditableTable
         columns={columns}
         apiEndpoints={API_ENDPOINTS}
-        initialData={data}
+        initialData={filteredData}
         onDataChange={setData}
         loading={loading}
         showActions={false}

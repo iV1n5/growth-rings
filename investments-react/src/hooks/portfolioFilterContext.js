@@ -9,6 +9,11 @@ export function usePortfolioFilter() {
 export function PortfolioFilterProvider({ children }) {
   const [selectedPlatformIds, setSelectedPlatformIdsRaw] = useState([]);
   const [selectedStockIds, setSelectedStockIds] = useState([]);
+  const [selectedTypes, setSelectedTypesRaw] = useState([]);
+
+  const setSelectedTypes = useCallback((types) => {
+    setSelectedTypesRaw(types || []);
+  }, []);
 
   // When platform selection changes to specific platforms, reset stock selection
   const setSelectedPlatformIds = useCallback((ids) => {
@@ -25,6 +30,8 @@ export function PortfolioFilterProvider({ children }) {
         setSelectedPlatformIds,
         selectedStockIds,
         setSelectedStockIds,
+        selectedTypes,
+        setSelectedTypes,
       }}
     >
       {children}
