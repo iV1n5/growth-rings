@@ -8,6 +8,20 @@ import { usePrivacy } from "../../hooks/privacyContext";
 import { useUserFilter } from "../../hooks/userFilterContext";
 import FormatListNumberedIcon from "@mui/icons-material/FormatListNumbered";
 
+// Maturity date: start date plus the fixed term. Null while the row is
+// incomplete (e.g. a new row being edited).
+const endDateOf = (record) =>
+  record.start_date && record.duration_months != null
+    ? dayjs(record.start_date).add(record.duration_months, "month")
+    : null;
+
+// Incomplete rows sort last.
+const compareEndDates = (a, b) => {
+  const endA = endDateOf(a)?.valueOf() ?? Number.MAX_SAFE_INTEGER;
+  const endB = endDateOf(b)?.valueOf() ?? Number.MAX_SAFE_INTEGER;
+  return endA - endB;
+};
+
 const API_ENDPOINTS = {
   list: "nala/api/savings-accounts/",
   create: "nala/api/savings-accounts/",
@@ -150,17 +164,6 @@ export default function SavingsAccounts() {
       render: (value) => (value != null ? formatMoney(value, 2) : ""),
     },
     {
-      title: "Duration (months)",
-      dataIndex: "duration_months",
-      key: "duration_months",
-      inputType: "number",
-      required: true,
-      width: "10em",
-      align: "right",
-      sorter: createNumberSorter("duration_months"),
-      showSorterTooltip: false,
-    },
-    {
       title: "Yearly Interest %",
       dataIndex: "yearly_interest_percentage",
       key: "yearly_interest_percentage",
@@ -175,19 +178,37 @@ export default function SavingsAccounts() {
         value ? (Number(value) * 100).toFixed(2) + " %" : "",
     },
     {
+      title: "Duration (months)",
+      dataIndex: "duration_months",
+      key: "duration_months",
+      inputType: "number",
+      required: true,
+      width: "10em",
+      align: "right",
+      sorter: createNumberSorter("duration_months"),
+      showSorterTooltip: false,
+    },
+    {
+      title: "End Date",
+      key: "end_date",
+      editable: false,
+      width: "9em",
+      align: "center",
+      sorter: compareEndDates,
+      showSorterTooltip: false,
+      render: (_, record) => endDateOf(record)?.format("DD.MM.YYYY") ?? "",
+    },
+    {
       title: "Status",
       key: "status",
       editable: false,
       width: "8em",
       align: "center",
-      sorter: (a, b) => {
-        const endA = dayjs(a.start_date).add(a.duration_months, "month");
-        const endB = dayjs(b.start_date).add(b.duration_months, "month");
-        return endA.isBefore(endB) ? -1 : 1;
-      },
+      sorter: compareEndDates,
       showSorterTooltip: false,
       render: (_, record) => {
-        const endDate = dayjs(record.start_date).add(record.duration_months, "month");
+        const endDate = endDateOf(record);
+        if (!endDate) return "";
         const isRunning = dayjs().isBefore(endDate);
         return isRunning
           ? <Tag color="green">Running</Tag>
