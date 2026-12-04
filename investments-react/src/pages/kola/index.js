@@ -19,3 +19,4 @@ export { default as BONDS } from "./Bonds";
 export { default as BONDPURCHASES } from "./BondPurchases";
 export { default as BONDPERFORMANCE } from "./BondPerformance";
 export { default as BONDSCREENER } from "./BondScreener";
+export { default as WEALTHPROJECTION } from "./WealthProjection";

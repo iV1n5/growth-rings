@@ -1,2 +1,3 @@
 from .common import PerformanceView, SavingsPerformanceView, BondPerformanceView, PortfolioView, BulkInvestView, ETFAllocationView, ETFAllocationScaleView, SyncETFAllocationsView, StockHistoryView, PortfolioReturnHistoryView, PortfolioGrossHistoryView, UsersListView, WidgetPortfolioReturnView
 from .bond_market import BondMarketView, BondMarketDetailView, BondMarketSyncView, BondMarketAddToCatalogView, UserPreferenceView
+from .projection import WealthProjectionView

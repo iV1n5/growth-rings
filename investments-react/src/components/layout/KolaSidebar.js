@@ -23,6 +23,7 @@ import DescriptionIcon from "@mui/icons-material/Description";
 import ReceiptLongIcon from "@mui/icons-material/ReceiptLong";
 import LockIcon from "@mui/icons-material/Lock";
 import TravelExploreIcon from "@mui/icons-material/TravelExplore";
+import TrendingUpIcon from "@mui/icons-material/TrendingUp";
 
 const { Sider } = Layout;
 
@@ -32,6 +33,12 @@ const items = [
     icon: <DashboardIcon />,
     permission: "",
     label: <Link to="portfolio">Portfolio</Link>,
+  },
+  {
+    key: "wealth-projection",
+    icon: <TrendingUpIcon />,
+    permission: "",
+    label: <Link to="/wealthprojection/">Projection</Link>,
   },
   {
     key: "stocks",

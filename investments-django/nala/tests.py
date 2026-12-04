@@ -181,3 +181,109 @@ class YahooAvailabilityTest(TestCase):
         response = StockViewSet.as_view({"get": "yahoo_check"})(request, pk=self.stock.id)
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.data["available"])
+
+
+class XirrTest(TestCase):
+    def test_two_flows(self):
+        from .views.projection import _xirr
+
+        # 1000 → 1210 over two years is 10 % a year (day count 365.25).
+        rate = _xirr([(date(2024, 1, 1), -1000), (date(2026, 1, 1), 1210)])
+        self.assertAlmostEqual(rate, 1.21 ** (365.25 / 731) - 1, places=6)
+
+    def test_needs_both_signs(self):
+        from .views.projection import _xirr
+
+        self.assertIsNone(_xirr([(date(2024, 1, 1), -1000), (date(2025, 1, 1), -500)]))
+        self.assertIsNone(_xirr([]))
+
+
+@patch("nala.views.projection.StockHistoryView._refresh_price_history", return_value=[])
+@patch.object(Stock, "current_value", new_callable=PropertyMock, return_value=Decimal("120"))
+class WealthProjectionViewTest(TestCase):
+    """Inputs of the Wealth Projection page (the simulation runs in the browser)."""
+
+    @classmethod
+    def setUpTestData(cls):
+        from dateutil.relativedelta import relativedelta
+
+        from .models import SavingsAccount, StockPriceHistory, StockTemplate
+
+        cls.today = date.today()
+        cls.user = User.objects.create_user("Test", "User", password="x")
+        other = User.objects.create_user("Other", "User", password="x")
+        platform = TradingPlatform.objects.create(name="Broker")
+        cls.etf = Stock.objects.create(stock_type="ETF", name="World", ticker="WRLD")
+
+        cls.buy_date = cls.today - relativedelta(years=2)
+        cls.sell_date = cls.today - relativedelta(years=1)
+        for kwargs in (
+            dict(date=cls.buy_date, action="BUY", quantity=10, unit_value=100),
+            dict(date=cls.sell_date, action="SELL", quantity=2, unit_value=110),
+            # Ignored: virtual, and another user's
+            dict(date=cls.sell_date, action="BUY", quantity=50, unit_value=100, virtual=True),
+        ):
+            Movement.objects.create(stock=cls.etf, trading_platform=platform, user=cls.user, **kwargs)
+        Movement.objects.create(
+            date=cls.sell_date, action="BUY", stock=cls.etf, trading_platform=platform,
+            user=other, quantity=5, unit_value=100,
+        )
+
+        # Matured: in at start, out (principal + net interest) at maturity
+        cls.matured_start = cls.today - relativedelta(years=3)
+        SavingsAccount.objects.create(
+            start_date=cls.matured_start, duration_months=24, user=cls.user,
+            amount=10000, yearly_interest_percentage=Decimal("0.05"),
+        )
+        # Active: 1000 € at 4 % gross → 2,96 % net, 12-month term
+        SavingsAccount.objects.create(
+            start_date=cls.today - relativedelta(months=6), duration_months=12, user=cls.user,
+            amount=1000, yearly_interest_percentage=Decimal("0.04"),
+        )
+
+        StockTemplate.objects.create(stock=cls.etf, user=cls.user, trading_platform=platform, value=150)
+
+        # 80 daily closes alternating ±1 % → enough for a volatility figure
+        StockPriceHistory.objects.bulk_create(
+            StockPriceHistory(stock=cls.etf, date=cls.today - relativedelta(days=100 - i),
+                              close_price=Decimal("100") if i % 2 else Decimal("101"))
+            for i in range(80)
+        )
+
+    def _get(self):
+        from .views import WealthProjectionView
+
+        request = APIRequestFactory().get(f"/nala/api/wealth-projection/?user_ids={self.user.id}")
+        force_authenticate(request, self.user)
+        response = WealthProjectionView.as_view()(request)
+        self.assertEqual(response.status_code, 200)
+        return response.data
+
+    def test_market_class(self, _price, _refresh):
+        from .views.projection import _xirr
+
+        etf = next(c for c in self._get()["classes"] if c["type"] == "ETF")
+        self.assertAlmostEqual(etf["current_value"], 8 * 120)
+        self.assertAlmostEqual(etf["cost_basis"], 1000 - 220)
+        expected = _xirr([(self.buy_date, -1000), (self.sell_date, 220), (self.today, 960)])
+        self.assertAlmostEqual(etf["historical_return"], round(expected * 100, 2))
+        self.assertEqual(etf["saving_plan_monthly"], 150)
+        self.assertEqual(etf["tax_on_gains"], 26)
+        self.assertGreater(etf["volatility"], 0)
+
+    def test_savings_class_counts_active_accounts_only(self, _price, _refresh):
+        savings = next(c for c in self._get()["classes"] if c["type"] == "SAVINGS")
+        self.assertEqual(savings["cost_basis"], 1000)
+        self.assertGreater(savings["current_value"], 1000)
+        self.assertLess(savings["current_value"], 1000 * 1.0296)
+        self.assertAlmostEqual(savings["historical_return"], 2.96)
+        self.assertEqual(savings["tax_on_gains"], 0)
+
+    def test_monthly_flows_net_out_matured_savings(self, _price, _refresh):
+        flows = self._get()["monthly_flows"]
+        months, series = flows["months"], flows["series"]
+        self.assertEqual(months[0], self.matured_start.strftime("%Y-%m"))
+        self.assertEqual(months[-1], self.today.strftime("%Y-%m"))
+        self.assertAlmostEqual(sum(series["ETF"]), 1000 - 220)
+        maturity = (self.matured_start.replace(day=1).replace(year=self.matured_start.year + 2)).strftime("%Y-%m")
+        self.assertAlmostEqual(series["SAVINGS"][months.index(maturity)], -(10000 + 10000 * 0.05 * 2 * 0.74))

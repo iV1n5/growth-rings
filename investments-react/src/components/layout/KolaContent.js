@@ -122,6 +122,14 @@ export default function KolaContent() {
           ))}
 
           <Route
+            path="/wealthprojection/"
+            element={
+              <ProtectedRoute>
+                <KolaPages.WEALTHPROJECTION />
+              </ProtectedRoute>
+            }
+          />
+          <Route
             path="/STOCKS/"
             element={
               <ProtectedRoute>
