@@ -295,6 +295,9 @@ class SavingsPerformanceView(APIView):
         include_virtual = (
             request.query_params.get("include_virtual", "false").lower() == "true"
         )
+        include_expired = (
+            request.query_params.get("include_expired", "false").lower() == "true"
+        )
         savings_accounts = SavingsAccount.objects.select_related(
             "trading_platform"
         ).all()
@@ -315,8 +318,8 @@ class SavingsPerformanceView(APIView):
             start_date = sa.start_date
             end_date = start_date + relativedelta(months=sa.duration_months)
 
-            # Skip matured investments
-            if end_date < today:
+            # Skip matured investments unless asked for
+            if end_date < today and not include_expired:
                 continue
 
             actual_date = min(today, end_date)
@@ -421,13 +424,16 @@ class BondPerformanceView(APIView):
       total_value_*          = amount + interest_value_*
 
     Matured purchases are skipped (same as savings accounts that already
-    completed).
+    completed) unless ?include_expired=true.
     """
 
     def get(self, request):
         user_ids = _parse_user_ids(request)
         include_virtual = (
             request.query_params.get("include_virtual", "false").lower() == "true"
+        )
+        include_expired = (
+            request.query_params.get("include_expired", "false").lower() == "true"
         )
         purchases = BondPurchase.objects.select_related(
             "bond", "trading_platform", "user"
@@ -444,7 +450,7 @@ class BondPerformanceView(APIView):
             start = p.purchase_date
             end = bond.maturity_date
 
-            if end < today:
+            if end < today and not include_expired:
                 continue  # already matured — skip
 
             actual = min(today, end)

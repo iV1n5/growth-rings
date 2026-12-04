@@ -171,6 +171,7 @@ export default function BondPerformance() {
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(false);
   const [includeVirtual, setIncludeVirtual] = useState(false);
+  const [includeExpired, setIncludeExpired] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
   const { formatMoney } = usePrivacy();
   const { effectiveUserIds } = useUserFilter();
@@ -182,6 +183,7 @@ export default function BondPerformance() {
         params: {
           user_ids: effectiveUserIds.join(","),
           include_virtual: includeVirtual,
+          include_expired: includeExpired,
         },
       });
       setData(response.data);
@@ -190,7 +192,7 @@ export default function BondPerformance() {
     } finally {
       setLoading(false);
     }
-  }, [effectiveUserIds, includeVirtual]);
+  }, [effectiveUserIds, includeVirtual, includeExpired]);
 
   useEffect(() => {
     fetchData();
@@ -845,6 +847,13 @@ export default function BondPerformance() {
           size="small"
         />
         <span style={{ fontSize: 13, color: "#888" }}>Include Virtuals</span>
+        <Switch
+          checked={includeExpired}
+          onChange={setIncludeExpired}
+          size="small"
+          style={{ marginLeft: 12 }}
+        />
+        <span style={{ fontSize: 13, color: "#888" }}>Show Expired</span>
         <Tooltip title="How these numbers are calculated">
           <InfoOutlinedIcon
             onClick={() => setInfoOpen(true)}
@@ -866,7 +875,7 @@ export default function BondPerformance() {
       >
         <Paragraph type="secondary" style={{ marginTop: 0 }}>
           All figures are buy-and-hold projections to maturity (matured
-          purchases are hidden).
+          purchases are hidden unless Show Expired is on).
         </Paragraph>
         <Paragraph>
           <Text strong>Read it left to right:</Text> the grey purchase columns

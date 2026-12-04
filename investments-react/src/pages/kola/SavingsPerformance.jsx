@@ -33,6 +33,7 @@ export default function SavingsPerformance() {
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(false);
   const [includeVirtual, setIncludeVirtual] = useState(false);
+  const [includeExpired, setIncludeExpired] = useState(false);
   const { formatMoney } = usePrivacy();
   const { effectiveUserIds } = useUserFilter();
 
@@ -44,6 +45,7 @@ export default function SavingsPerformance() {
         params: {
           user_ids: effectiveUserIds.join(","),
           include_virtual: includeVirtual,
+          include_expired: includeExpired,
         },
       });
       setData(response.data);
@@ -52,7 +54,7 @@ export default function SavingsPerformance() {
     } finally {
       setLoading(false);
     }
-  }, [effectiveUserIds, includeVirtual]);
+  }, [effectiveUserIds, includeVirtual, includeExpired]);
 
   useEffect(() => {
     fetchData();
@@ -354,6 +356,13 @@ export default function SavingsPerformance() {
           size="small"
         />
         <span style={{ fontSize: 13, color: "#888" }}>Include Virtuals</span>
+        <Switch
+          checked={includeExpired}
+          onChange={setIncludeExpired}
+          size="small"
+          style={{ marginLeft: 12 }}
+        />
+        <span style={{ fontSize: 13, color: "#888" }}>Show Expired</span>
       </div>
       <EditableTable
         columns={columns}
