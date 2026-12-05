@@ -1,5 +1,6 @@
 from django.db.models import Sum, Min, F, Q, Value, DecimalField
 from django.db.models.functions import Coalesce
+from django.core.cache import cache
 from django.utils import timezone
 from dateutil.relativedelta import relativedelta
 from rest_framework.views import APIView
@@ -24,6 +25,7 @@ from ..models import (
 )
 from ..serializers import MovementSerializer
 from ..bond_math import project_bond_purchase
+from ..price_history import build_price_timeline, format_point, wants_hourly
 
 
 def _parse_user_ids(request):
@@ -1322,11 +1324,19 @@ class SyncETFAllocationsView(APIView):
         )
 
 
+# A daily close Yahoo still lists as NaN is asked again at most once per
+# NAN_CLOSE_RETRY_SECONDS, for NAN_CLOSE_RETRY_DAYS; older NaN days are skipped.
+NAN_CLOSE_RETRY_DAYS = 5
+NAN_CLOSE_RETRY_SECONDS = 60 * 60
+
+
 class StockHistoryView(APIView):
     """
     Returns a stacked-area-chart-ready time series of portfolio value per stock.
     Historical prices are persisted in StockPriceHistory (fetched once, kept forever).
     Only missing dates (up to yesterday) are fetched from Yahoo Finance on each request.
+    `?resolution=hourly` returns hourly points over the last few months instead
+    (see nala/price_history.py).
     """
 
     def get(self, request):
@@ -1386,25 +1396,13 @@ class StockHistoryView(APIView):
         if not first_date:
             return Response({"dates": [], "series": []})
 
-        # Build the full date list (only trading-day gaps filled via ffill below)
-        all_prices = (
-            StockPriceHistory.objects.filter(stock__in=stocks, date__gte=first_date)
-            .values("stock_id", "date", "close_price", "currency")
-            .order_by("date")
+        # Price points: trading days (gaps filled via ffill below), or hours
+        timeline = build_price_timeline(
+            stocks, movements_by_stock, first_date, hourly=wants_hourly(request)
         )
-
-        # Group prices by stock
-        prices_by_stock = {}
-        for p in all_prices:
-            prices_by_stock.setdefault(p["stock_id"], {})[p["date"]] = (
-                float(p["close_price"]),
-                p["currency"],
-            )
-
-        # Collect all unique dates across all stocks
-        all_dates = sorted(
-            set(d for prices in prices_by_stock.values() for d in prices.keys())
-        )
+        quality_logs += timeline.logs
+        prices_by_stock = timeline.prices
+        all_dates = timeline.points
 
         if not all_dates:
             return Response({"dates": [], "series": []})
@@ -1429,12 +1427,13 @@ class StockHistoryView(APIView):
             mov_iter = iter(stock_movements)
             current_mov = next(mov_iter, None)
             shares = 0.0
-            last_price = None
+            last_price = timeline.seed.get(sid)
             data = []
 
             for d in all_dates:
-                # Apply all movements up to and including d
-                while current_mov and current_mov["date"] <= d:
+                # Apply all movements up to and including d's day
+                day = timeline.day(d)
+                while current_mov and current_mov["date"] <= day:
                     qty = float(current_mov["quantity"])
                     if current_mov["action"] == "BUY":
                         shares += qty
@@ -1461,7 +1460,7 @@ class StockHistoryView(APIView):
             )
 
         response_data = {
-            "dates": [d.isoformat() for d in all_dates],
+            "dates": [format_point(d) for d in all_dates],
             "series": series,
             "platforms": platforms,
         }
@@ -1507,6 +1506,10 @@ class StockHistoryView(APIView):
             if fetch_from > yesterday:
                 continue
 
+            retry_key = f"price_history_nan_retry_{sid}"
+            if cache.get(retry_key):
+                continue  # asked for a close Yahoo hadn't settled less than an hour ago
+
             try:
                 ticker = yf.Ticker(stock.ticker)
                 hist = ticker.history(
@@ -1516,9 +1519,28 @@ class StockHistoryView(APIView):
                 currency = ticker.info.get("currency", "EUR")
 
                 rows = []
+                retry_from = None  # first recent day Yahoo has no close for yet
                 for ts, row in hist.iterrows():
                     row_date = ts.date()
-                    volume = int(row.get("Volume", 0))
+                    if math.isnan(float(row["Close"])):
+                        # Yahoo lists the last session with a NaN close until it
+                        # settles it: keep the other rows and ask for it again
+                        # next time. An old NaN is skipped for good.
+                        if row_date >= yesterday - timedelta(days=NAN_CLOSE_RETRY_DAYS):
+                            retry_from = retry_from or row_date
+                        else:
+                            quality_logs.append(
+                                DataQualityLog.objects.create(
+                                    source="yahoo_finance",
+                                    stock=stock,
+                                    date=row_date,
+                                    severity=DataQualityLog.Severity.WARNING,
+                                    message=f"Skipped price for {stock.ticker}: close is NaN",
+                                )
+                            )
+                        continue
+                    raw_volume = float(row.get("Volume", 0))
+                    volume = 0 if math.isnan(raw_volume) else int(raw_volume)
                     if volume == 0:
                         log = DataQualityLog.objects.create(
                             source="yahoo_finance",
@@ -1549,9 +1571,14 @@ class StockHistoryView(APIView):
                 if rows:
                     StockPriceHistory.objects.bulk_create(rows, ignore_conflicts=True)
 
-                # Mark fetch as complete up to yesterday, even if some rows were skipped
-                stock.last_price_fetch = yesterday
+                # Mark fetch as complete up to yesterday, even if some rows were
+                # skipped; up to the day before a close still to come otherwise
+                stock.last_price_fetch = (
+                    retry_from - timedelta(days=1) if retry_from else yesterday
+                )
                 stock.save(update_fields=["last_price_fetch"])
+                if retry_from:
+                    cache.set(retry_key, True, NAN_CLOSE_RETRY_SECONDS)
             except Exception as e:
                 log = DataQualityLog.objects.create(
                     source="yahoo_finance",
@@ -1564,11 +1591,14 @@ class StockHistoryView(APIView):
         return quality_logs
 
 
-def _compute_portfolio_history(stocks, user_ids=None, platform_ids=None):
+def _compute_portfolio_history(stocks, user_ids=None, platform_ids=None, hourly=False):
     """
     Shared logic for computing daily market_value and net_investment across a set of stocks.
     Tracks movements per (stock, platform) so that per-platform aggregates are also correct.
-    Returns (all_dates, market_values, net_investments, stock_series, platform_series).
+    With `hourly`, the points are hours over the last few months (nala/price_history.py)
+    and `all_dates` holds UTC datetimes.
+    Returns (all_dates, market_values, net_investments, stock_series, platform_series,
+    stock_platform_series).
     """
     today = date.today()
     yesterday = today - timedelta(days=1)
@@ -1607,21 +1637,9 @@ def _compute_portfolio_history(stocks, user_ids=None, platform_ids=None):
     if not first_date:
         return [], [], [], [], [], []
 
-    all_prices = (
-        StockPriceHistory.objects.filter(stock__in=stocks, date__gte=first_date)
-        .values("stock_id", "date", "close_price", "currency")
-        .order_by("date")
-    )
-    prices_by_stock = {}
-    for p in all_prices:
-        prices_by_stock.setdefault(p["stock_id"], {})[p["date"]] = (
-            float(p["close_price"]),
-            p["currency"],
-        )
-
-    all_dates = sorted(
-        set(d for prices in prices_by_stock.values() for d in prices.keys())
-    )
+    timeline = build_price_timeline(stocks, movements_by_stock, first_date, hourly)
+    prices_by_stock = timeline.prices
+    all_dates = timeline.points
     if not all_dates:
         return [], [], [], [], [], []
 
@@ -1651,7 +1669,7 @@ def _compute_portfolio_history(stocks, user_ids=None, platform_ids=None):
         }
 
     # Last price per stock (price is stock-level, not platform-level)
-    stock_last_price = {stock.id: None for stock in stocks}
+    stock_last_price = {stock.id: timeline.seed.get(stock.id) for stock in stocks}
 
     current_values = {}
     for stock in stocks:
@@ -1672,6 +1690,7 @@ def _compute_portfolio_history(stocks, user_ids=None, platform_ids=None):
 
     for d in all_dates:
         is_last = d == last_date
+        day = timeline.day(d)
 
         # Update last known price per stock
         for stock in stocks:
@@ -1685,7 +1704,7 @@ def _compute_portfolio_history(stocks, user_ids=None, platform_ids=None):
         for (sid, pid), state in sp_states.items():
             fx = fx_by_stock[sid]
 
-            while state["current_mov"] and state["current_mov"]["date"] <= d:
+            while state["current_mov"] and state["current_mov"]["date"] <= day:
                 m = state["current_mov"]
                 qty = float(m["quantity"])
                 cost = float(m["unit_value"]) * qty
@@ -1727,13 +1746,17 @@ def _compute_portfolio_history(stocks, user_ids=None, platform_ids=None):
             per_platform_mv[pid].append(pmv)
             per_platform_ni[pid].append(pni)
 
+    # Series go to the browser as they are: cents are enough, and halve the payload
+    def cents(values):
+        return [round(v, 2) for v in values]
+
     stock_series = [
         {
             "id": sid,
             "name": stock.name or stock.ticker,
             "stock_type": stock.stock_type,
-            "market_values": per_stock_mv[sid],
-            "net_investments": per_stock_ni[sid],
+            "market_values": cents(per_stock_mv[sid]),
+            "net_investments": cents(per_stock_ni[sid]),
         }
         for stock in stocks
         for sid in [stock.id]
@@ -1749,8 +1772,8 @@ def _compute_portfolio_history(stocks, user_ids=None, platform_ids=None):
         {
             "id": pid,
             "name": platform_name_map.get(pid, str(pid)),
-            "market_values": per_platform_mv[pid],
-            "net_investments": per_platform_ni[pid],
+            "market_values": cents(per_platform_mv[pid]),
+            "net_investments": cents(per_platform_ni[pid]),
         }
         for pid in platform_names_needed
     ]
@@ -1761,8 +1784,8 @@ def _compute_portfolio_history(stocks, user_ids=None, platform_ids=None):
             "stock_id": sid,
             "platform_id": pid,
             "name": f"{stock_name_map.get(sid, str(sid))} @ {platform_name_map.get(pid, str(pid))}",
-            "market_values": per_sp_mv[(sid, pid)],
-            "net_investments": per_sp_ni[(sid, pid)],
+            "market_values": cents(per_sp_mv[(sid, pid)]),
+            "net_investments": cents(per_sp_ni[(sid, pid)]),
         }
         for (sid, pid) in sp_movements
     ]
@@ -1818,7 +1841,10 @@ class PortfolioReturnHistoryView(APIView):
             platform_series,
             stock_platform_series,
         ) = _compute_portfolio_history(
-            stocks, user_ids=user_ids, platform_ids=platform_ids
+            stocks,
+            user_ids=user_ids,
+            platform_ids=platform_ids,
+            hourly=wants_hourly(request),
         )
         if not all_dates:
             return Response(
@@ -1859,7 +1885,7 @@ class PortfolioReturnHistoryView(APIView):
 
         return Response(
             {
-                "dates": [d.isoformat() for d in all_dates],
+                "dates": [format_point(d) for d in all_dates],
                 "returns": returns,
                 "stocks": stock_series,
                 "platform_series": platform_series,
@@ -1909,7 +1935,10 @@ class PortfolioGrossHistoryView(APIView):
             platform_series,
             stock_platform_series,
         ) = _compute_portfolio_history(
-            stocks, user_ids=user_ids, platform_ids=platform_ids
+            stocks,
+            user_ids=user_ids,
+            platform_ids=platform_ids,
+            hourly=wants_hourly(request),
         )
         if not all_dates:
             return Response(
@@ -1943,7 +1972,7 @@ class PortfolioGrossHistoryView(APIView):
 
         return Response(
             {
-                "dates": [d.isoformat() for d in all_dates],
+                "dates": [format_point(d) for d in all_dates],
                 "values": values,
                 "stocks": stock_series,
                 "platform_series": platform_series,

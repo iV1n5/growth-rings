@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect, useMemo } from "react";
+import React, { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import axiosService from "../../helpers/axios";
 import { Spin, Segmented, Select, Switch, Divider } from "antd";
 import { LineChart, ChartsReferenceLine } from "@mui/x-charts";
@@ -6,6 +6,7 @@ import ShowChartIcon from "@mui/icons-material/ShowChart";
 import { useUserFilter } from "../../hooks/userFilterContext";
 import { usePortfolioFilter } from "../../hooks/portfolioFilterContext";
 import ChartSideLegend from "../../components/layout/ChartSideLegend";
+import { dateBandAxis, placeEvents, resolutionForRange } from "../../utils/dateAxis";
 
 const RANGES = [
   { label: "1M", months: 1 },
@@ -47,16 +48,22 @@ export default function PortfolioReturn() {
   const { userIdsParam } = useUserFilter();
   const { selectedPlatformIds, setSelectedPlatformIds, selectedStockIds, setSelectedStockIds } = usePortfolioFilter();
 
+  // Hourly points on the short ranges: switching between 1M and 3M (or among
+  // the longer ranges) slices what is loaded, crossing over refetches.
+  const resolution = resolutionForRange(range);
+  const latestRequest = useRef(0);
   const fetchData = useCallback(async () => {
+    const request = ++latestRequest.current;
     setLoading(true);
     try {
       const platformParam = selectedPlatformIds.length
         ? selectedPlatformIds.map((id) => `platform_ids=${id}`).join("&")
         : "";
       const [portfolioResponse, eventsResponse] = await Promise.all([
-        axiosService.get(`nala/api/portfolio-return-history/?${userIdsParam}${platformParam ? `&${platformParam}` : ""}`),
+        axiosService.get(`nala/api/portfolio-return-history/?${userIdsParam}${platformParam ? `&${platformParam}` : ""}&resolution=${resolution}`),
         axiosService.get("nala/api/world-events/"),
       ]);
+      if (request !== latestRequest.current) return; // superseded by a newer request
       setAllDates(portfolioResponse.data.dates || []);
       setAllStocks(portfolioResponse.data.stocks || []);
       setAllPlatformSeries(portfolioResponse.data.platform_series || []);
@@ -68,9 +75,9 @@ export default function PortfolioReturn() {
     } catch (error) {
       console.error("Failed to fetch portfolio return:", error);
     } finally {
-      setLoading(false);
+      if (request === latestRequest.current) setLoading(false);
     }
-  }, [userIdsParam, selectedPlatformIds]);
+  }, [userIdsParam, selectedPlatformIds, resolution]);
 
   useEffect(() => {
     fetchData();
@@ -220,18 +227,8 @@ export default function PortfolioReturn() {
     [rebase, allReturns, rangeStartIdx, selectionEndIdx],
   );
 
-  // Map world events to the closest available date in the visible range
-  const visibleEvents = useMemo(() => {
-    if (!dates.length || !worldEvents.length) return [];
-    return worldEvents
-      .filter(e => e.date >= dates[0] && e.date <= dates[dates.length - 1])
-      .map(e => ({
-        ...e,
-        closestDate: dates.reduce((prev, curr) =>
-          Math.abs(new Date(curr) - new Date(e.date)) < Math.abs(new Date(prev) - new Date(e.date)) ? curr : prev
-        ),
-      }));
-  }, [dates, worldEvents]);
+  // World events on the first point of their day, within the visible range
+  const visibleEvents = useMemo(() => placeEvents(worldEvents, dates), [dates, worldEvents]);
 
   const currentReturn = returns.length > 0 ? returns[returns.length - 1] : null;
 
@@ -369,21 +366,7 @@ export default function PortfolioReturn() {
           <LineChart
             height={480}
             series={chartSeries}
-            xAxis={[{
-              data: dates,
-              scaleType: "band",
-              valueFormatter: (v, ctx) => {
-                if (ctx.location === "tooltip") {
-                  const [y, m, d] = v.split("-");
-                  return `${d}.${m}.${y}`;
-                }
-                return v.slice(0, 7);
-              },
-              tickInterval: (_, i) => {
-                const step = Math.max(1, Math.floor(dates.length / 12));
-                return i % step === 0;
-              },
-            }]}
+            xAxis={[dateBandAxis(dates)]}
             yAxis={[{
               width: 50,
               valueFormatter: (v) => `${v}%`,

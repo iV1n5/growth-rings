@@ -73,7 +73,9 @@ Auth is JWT (SimpleJWT, `Authorization: Bearer ...`). Custom user model is `nala
 
 ### History views (`StockHistoryView`, `PortfolioReturnHistoryView`, `PortfolioGrossHistoryView`)
 
-All three rely on `_compute_portfolio_history()` (or `_refresh_price_history()`) in `nala/views/common.py`. The pattern: persist `StockPriceHistory` once, then on each request only fetch the gap from the last cached date to yesterday. Per-day market value is reconstructed by replaying movements forward over the dense date series, forward-filling prices on non-trading days. The last day's value uses `stock.current_value` (live) instead of cached close, so totals match the rest of the UI.
+All three rely on `_compute_portfolio_history()` (or `_refresh_price_history()`) in `nala/views/common.py`. The pattern: persist `StockPriceHistory` once, then on each request only fetch the gap from the last cached date to yesterday (a recent day Yahoo still lists with a NaN close is retried, at most hourly, instead of being marked fetched). Per-day market value is reconstructed by replaying movements forward over the trading days, forward-filling prices. The last day's value uses `stock.current_value` (live) instead of cached close, so totals match the rest of the UI.
+
+`?resolution=hourly` (sent by the frontend on the 1M/3M ranges only, see `src/utils/dateAxis.js`) replays the same movements over hourly points instead: Yahoo 1h bars kept in `StockIntradayPrice` for the last 100 days, refreshed at most every 30 min per stock. Movements (dated by day) count from the first point of their day; points are UTC datetimes, returned as `YYYY-MM-DDTHH:MMZ`. The price-point logic (`build_price_timeline`, hourly refresh, fallbacks to daily closes) lives in `nala/price_history.py`.
 
 Filters supported across these views: `?user_ids=1,2` (CSV) and `?platform_ids=1&platform_ids=2` (repeated). Helpers `_parse_user_ids`, `_filter_by_users`, `_parse_platform_ids` enforce the convention.
 

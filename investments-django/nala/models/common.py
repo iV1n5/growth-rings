@@ -35,6 +35,8 @@ class Stock(models.Model):
     sector = models.CharField(max_length=100, blank=True, null=True)
     last_etf_sync = models.DateTimeField(blank=True, null=True)
     last_price_fetch = models.DateField(blank=True, null=True)
+    # When hourly prices (StockIntradayPrice) were last requested from Yahoo
+    last_intraday_fetch = models.DateTimeField(blank=True, null=True)
     tax_percentage = 0.26
 
     def __str__(self):
@@ -254,6 +256,25 @@ class StockPriceHistory(models.Model):
     class Meta:
         unique_together = ("stock", "date")
         ordering = ["date"]
+
+
+class StockIntradayPrice(models.Model):
+    """Hourly closes from Yahoo Finance, for the short ranges of the history charts.
+
+    Yahoo serves hourly bars only for the last ~2 years, so they are persisted
+    like StockPriceHistory, but only for a rolling window: see nala/price_history.py.
+    """
+
+    stock = models.ForeignKey(
+        "Stock", on_delete=models.CASCADE, related_name="intraday_prices"
+    )
+    timestamp = models.DateTimeField()  # start of the hourly bar, UTC
+    close_price = models.DecimalField(max_digits=15, decimal_places=4)
+    currency = models.CharField(max_length=10, default="EUR")
+
+    class Meta:
+        unique_together = ("stock", "timestamp")
+        ordering = ["timestamp"]
 
 
 class SavingsAccount(models.Model):

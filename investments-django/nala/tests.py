@@ -287,3 +287,216 @@ class WealthProjectionViewTest(TestCase):
         self.assertAlmostEqual(sum(series["ETF"]), 1000 - 220)
         maturity = (self.matured_start.replace(day=1).replace(year=self.matured_start.year + 2)).strftime("%Y-%m")
         self.assertAlmostEqual(series["SAVINGS"][months.index(maturity)], -(10000 + 10000 * 0.05 * 2 * 0.74))
+
+
+def _hourly_bars(start, closes, volumes=None, tz="Europe/Berlin"):
+    """Fake yfinance 1h history: one bar per close from `start` (exchange time)."""
+    index = pd.date_range(start=start, periods=len(closes), freq="h", tz=tz)
+    volumes = volumes or [100] * len(closes)
+    return pd.DataFrame({"Close": closes, "Volume": volumes}, index=index)
+
+
+@patch("nala.price_history.yf.Ticker")
+class IntradayRefreshTest(TestCase):
+    """Hourly prices for the 1M/3M chart ranges (nala/price_history.py)."""
+
+    def setUp(self):
+        from datetime import datetime, timezone as tz
+
+        self.now = datetime(2026, 12, 4, 12, 0, tzinfo=tz.utc)
+        self.stock = Stock.objects.create(stock_type="ETF", name="World", ticker="WRLD.DE")
+        self.held = {self.stock.id: [{"date": date(2026, 1, 5), "action": "BUY", "quantity": 10}]}
+
+    def _mock(self, ticker_cls, bars):
+        ticker_cls.return_value = MagicMock(
+            history=MagicMock(return_value=bars), history_metadata={"currency": "EUR"}
+        )
+
+    def _stored(self):
+        from .models import StockIntradayPrice
+
+        return [
+            (row.timestamp.strftime("%m-%d %H:%M"), float(row.close_price))
+            for row in StockIntradayPrice.objects.filter(stock=self.stock)
+        ]
+
+    def test_stores_utc_bars_then_throttles_then_replaces_partial_bar(self, ticker_cls):
+        from datetime import datetime, timedelta, timezone as tz
+
+        from .models import StockIntradayPrice
+        from .price_history import refresh_intraday_prices
+
+        # 09:00 Berlin = 08:00 UTC; a NaN close is dropped, a volume=0 bar kept
+        self._mock(ticker_cls, _hourly_bars("2026-12-04 09:00", [10.0, float("nan"), 10.2, 10.3], [100, 50, 0, 20]))
+        refresh_intraday_prices([self.stock], self.held, self.now)
+        ticker_cls.return_value.history.assert_called_once_with(start="2026-08-26", interval="1h")
+        self.assertEqual(self._stored(), [("12-04 08:00", 10.0), ("12-04 10:00", 10.2), ("12-04 11:00", 10.3)])
+        self.stock.refresh_from_db()
+        self.assertEqual(self.stock.last_intraday_fetch, self.now)
+
+        # Within 30 minutes Yahoo is not asked again
+        ticker_cls.reset_mock()
+        refresh_intraday_prices([self.stock], self.held, self.now + timedelta(minutes=10))
+        ticker_cls.assert_not_called()
+
+        # Later: from the day of the last bar, whose partial close is replaced;
+        # rows older than the window are dropped
+        StockIntradayPrice.objects.create(
+            stock=self.stock, timestamp=datetime(2026, 8, 1, 8, tzinfo=tz.utc), close_price=9
+        )
+        self._mock(ticker_cls, _hourly_bars("2026-12-04 09:00", [10.0, 10.1, 10.2, 10.35, 10.4]))
+        refresh_intraday_prices([self.stock], self.held, self.now + timedelta(minutes=31))
+        ticker_cls.return_value.history.assert_called_once_with(start="2026-12-04", interval="1h")
+        self.assertEqual(
+            self._stored(),
+            [("12-04 08:00", 10.0), ("12-04 09:00", 10.1), ("12-04 10:00", 10.2), ("12-04 11:00", 10.35), ("12-04 12:00", 10.4)],
+        )
+
+    def test_skips_positions_closed_before_the_window(self, ticker_cls):
+        from .price_history import refresh_intraday_prices
+
+        closed = {self.stock.id: [
+            {"date": date(2026, 1, 5), "action": "BUY", "quantity": 10},
+            {"date": date(2026, 3, 2), "action": "SELL", "quantity": 10},
+        ]}
+        refresh_intraday_prices([self.stock], closed, self.now)
+        ticker_cls.assert_not_called()
+
+    def test_failure_is_logged_and_throttled(self, ticker_cls):
+        from .models import DataQualityLog
+        from .price_history import refresh_intraday_prices
+
+        ticker_cls.return_value = MagicMock(history=MagicMock(side_effect=RuntimeError("boom")))
+        logs = refresh_intraday_prices([self.stock], self.held, self.now)
+        self.assertEqual([log.severity for log in logs], [DataQualityLog.Severity.ERROR])
+        self.stock.refresh_from_db()
+        self.assertEqual(self.stock.last_intraday_fetch, self.now)
+
+
+@patch("nala.price_history.refresh_intraday_prices", return_value=[])
+@patch("nala.views.common.StockHistoryView._refresh_price_history", return_value=[])
+@patch.object(Stock, "current_value", new_callable=PropertyMock, return_value=Decimal("20"))
+class HourlyHistoryTest(TestCase):
+    """`?resolution=hourly` on the history views: movements replayed over hourly points."""
+
+    @classmethod
+    def setUpTestData(cls):
+        from datetime import datetime, time, timedelta, timezone as tz
+
+        from .models import StockIntradayPrice, StockPriceHistory
+
+        today = date.today()
+        cls.d1, cls.d2 = today - timedelta(days=10), today - timedelta(days=9)
+        at = lambda d, h, m=0: datetime.combine(d, time(h, m), tzinfo=tz.utc)  # noqa: E731
+        cls.user = User.objects.create_user("Test", "User", password="x")
+        platform = TradingPlatform.objects.create(name="Broker")
+        cls.a = Stock.objects.create(stock_type="ETF", name="A", ticker="AAA.DE")  # hourly bars
+        cls.c = Stock.objects.create(stock_type="STOCK", name="C", ticker="CCC")  # one bar, at :30
+        cls.b = Stock.objects.create(stock_type="ETF", name="B", ticker="BBB.MI")  # daily closes only
+        long_ago = today - timedelta(days=200)
+        for stock, day, qty, price in ((cls.a, long_ago, 10, 9), (cls.c, long_ago, 2, 50), (cls.b, cls.d2, 5, 30)):
+            Movement.objects.create(
+                date=day, action="BUY", stock=stock, trading_platform=platform,
+                user=cls.user, quantity=qty, unit_value=price,
+            )
+        for stock, day, close in (
+            (cls.a, cls.d1 - timedelta(days=1), 11), (cls.c, cls.d1 - timedelta(days=1), 60),
+            (cls.b, cls.d1, 31), (cls.b, cls.d2, 32),
+        ):
+            StockPriceHistory.objects.create(stock=stock, date=day, close_price=close)
+        for stock, ts, close in (
+            (cls.a, at(cls.d1, 8), 12), (cls.a, at(cls.d1, 9), 12.5),
+            (cls.a, at(cls.d2, 8), 13), (cls.a, at(cls.d2, 9), 13.5),
+            (cls.c, at(cls.d1, 9, 30), 61),
+        ):
+            StockIntradayPrice.objects.create(stock=stock, timestamp=ts, close_price=close)
+
+    def _history(self, hourly=True):
+        from .views.common import _compute_portfolio_history
+
+        stocks = Stock.objects.filter(id__in=[self.a.id, self.b.id, self.c.id])
+        return _compute_portfolio_history(stocks, hourly=hourly)
+
+    def test_replays_movements_over_hourly_points(self, *_):
+        from .price_history import format_point
+
+        dates, market_values, net_investments, stock_series, _, _ = self._history()
+        self.assertEqual(
+            [format_point(d) for d in dates],
+            [f"{self.d1}T08:00Z", f"{self.d1}T09:00Z", f"{self.d2}T08:00Z", f"{self.d2}T09:00Z"],
+        )
+        by_name = {s["name"]: s["market_values"] for s in stock_series}
+        # C has no bar at 08:00 on d1: priced at its last daily close before the window
+        self.assertEqual(by_name["C"], [120, 122, 122, 40])
+        self.assertEqual(by_name["A"], [120, 125, 130, 200])
+        # B is bought on d2 (from its first point) and has no hourly bars: daily close
+        self.assertEqual(by_name["B"], [0, 0, 160, 100])
+        # The last point is the live price (20 for all)
+        self.assertEqual(market_values, [240, 247, 412, 340])
+        self.assertEqual(net_investments, [190, 190, 340, 340])
+
+    def test_falls_back_to_daily_without_hourly_bars(self, *_):
+        from .models import StockIntradayPrice
+
+        StockIntradayPrice.objects.all().delete()
+        dates, *_rest = self._history()
+        self.assertTrue(all(type(d) is date for d in dates))
+        self.assertEqual(dates[-1], self.d2)
+
+    def test_view_returns_utc_timestamps(self, *_):
+        from .views.common import PortfolioGrossHistoryView
+
+        request = APIRequestFactory().get("/nala/api/portfolio-gross-history/?resolution=hourly")
+        force_authenticate(request, user=self.user)
+        data = PortfolioGrossHistoryView.as_view()(request).data
+        self.assertEqual(data["dates"][0], f"{self.d1}T08:00Z")
+        self.assertEqual(data["values"], [50, 57, 72, 0])
+
+
+@patch("nala.views.common.yf.Ticker")
+class DailyNanCloseTest(TestCase):
+    """Yahoo lists the last session with a NaN close until it settles it."""
+
+    def setUp(self):
+        cache.clear()
+        self.stock = Stock.objects.create(stock_type="ETF", name="World", ticker="WRLD.DE")
+        self.movements = {self.stock.id: [{"date": date(2026, 12, 1)}]}
+
+    def _refresh(self, ticker_cls, closes, start="2026-12-01"):
+        from .views.common import StockHistoryView
+
+        index = pd.date_range(start=start, periods=len(closes), freq="D", tz="Europe/Berlin")
+        ticker_cls.return_value = MagicMock(
+            history=MagicMock(return_value=pd.DataFrame({"Close": closes, "Volume": [10] * len(closes)}, index=index)),
+            info={"currency": "EUR"},
+        )
+        return StockHistoryView()._refresh_price_history([self.stock], self.movements, date(2026, 12, 4))
+
+    def _dates(self):
+        from .models import StockPriceHistory
+
+        return [d.day for d in StockPriceHistory.objects.filter(stock=self.stock).values_list("date", flat=True)]
+
+    def test_keeps_the_other_rows_and_retries_the_nan_day(self, ticker_cls):
+        self._refresh(ticker_cls, [10.0, 10.1, 10.2, float("nan")])
+        self.assertEqual(self._dates(), [1, 2, 3])
+        self.stock.refresh_from_db()
+        self.assertEqual(self.stock.last_price_fetch, date(2026, 12, 3))
+
+        # Asked again at most once an hour
+        ticker_cls.reset_mock()
+        self._refresh(ticker_cls, [10.3], start="2026-12-04")
+        ticker_cls.assert_not_called()
+
+        cache.clear()
+        self._refresh(ticker_cls, [10.3], start="2026-12-04")
+        self.assertEqual(self._dates(), [1, 2, 3, 4])
+        self.stock.refresh_from_db()
+        self.assertEqual(self.stock.last_price_fetch, date(2026, 12, 4))
+
+    def test_skips_an_old_nan_for_good(self, ticker_cls):
+        self.movements = {self.stock.id: [{"date": date(2026, 11, 20)}]}
+        logs = self._refresh(ticker_cls, [float("nan")] + [10.0] * 14, start="2026-11-20")
+        self.assertEqual([log.message for log in logs], ["Skipped price for WRLD.DE: close is NaN"])
+        self.stock.refresh_from_db()
+        self.assertEqual(self.stock.last_price_fetch, date(2026, 12, 4))
