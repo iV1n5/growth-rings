@@ -783,40 +783,26 @@ class PortfolioView(APIView):
             commission = p.commission or Decimal("0")
             total_invested = cash_paid_clean + accrued + commission
             redemption_value = p.redemption_value
-            capital_gain = redemption_value - cash_paid_clean
 
             # Future coupon projection (handles fixed, zero, and step-up bonds)
             # — single source of truth on the model.
             _, coupons_gross = p.remaining_coupons()
 
-            tax_rate = bond.tax_rate
-            taxable_coupons = max(Decimal("0"), coupons_gross - accrued)
-            tax_on_coupons = taxable_coupons * tax_rate
-            buyer_disaggio = Decimal("0")
-            pure_capital_gain = capital_gain
-            if (
-                bond.issue_date is not None
-                and bond.issue_price != bond.redemption_price
-            ):
-                total_days_b = (bond.maturity_date - bond.issue_date).days
-                buyer_days = (bond.maturity_date - start).days
-                if total_days_b > 0 and buyer_days > 0:
-                    fiscal_value = bond.issue_price + (
-                        bond.redemption_price - bond.issue_price
-                    ) * Decimal(total_days_b - buyer_days) / Decimal(total_days_b)
-                    buyer_disaggio = (
-                        (bond.redemption_price - fiscal_value)
-                        * p.nominal_amount
-                        / Decimal("100")
-                    )
-                    pure_capital_gain = (
-                        (fiscal_value - p.purchase_price)
-                        * p.nominal_amount
-                        / Decimal("100")
-                    )
-            tax_on_disaggio = max(Decimal("0"), buyer_disaggio) * tax_rate
-            tax_on_capital = max(Decimal("0"), pure_capital_gain) * tax_rate
-            tax_value = tax_on_coupons + tax_on_disaggio + tax_on_capital
+            # Taxes (coupons net of accrued, OID, capital gain net of the
+            # commission) come from bond_math, like BondPerformanceView.
+            tax_value = project_bond_purchase(
+                purchase_date=start,
+                maturity_date=end,
+                purchase_price=p.purchase_price,
+                nominal=p.nominal_amount,
+                accrued=accrued,
+                commission=commission,
+                coupons_gross=coupons_gross,
+                tax_rate=bond.tax_rate,
+                issue_date=bond.issue_date,
+                issue_price=bond.issue_price,
+                redemption_price=bond.redemption_price,
+            )["tax_value"]
 
             interest_value_gross = (
                 coupons_gross + redemption_value - total_invested

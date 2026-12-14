@@ -43,7 +43,7 @@ def project_bond_purchase(
                              = pre-tax profit you'd realize at maturity
       tax_value              = tax_rate × max(0, sum_coupons − accrued) +
                                tax_rate × max(0, disaggio) +
-                               tax_rate × max(0, capital_gain)
+                               tax_rate × max(0, capital_gain − commission)
       interest_value_net     = interest_value_gross − tax_value
       yearly_return_net      = CAGR of the final net value over the net cost
                                base, coupons NOT reinvested
@@ -82,6 +82,12 @@ def project_bond_purchase(
             ) / Decimal(life_days)
             buyer_disaggio = (redemption_price - fiscal_value) * nominal / HUNDRED
             pure_capital_gain = (fiscal_value - purchase_price) * nominal / HUNDRED
+
+    # The commission is part of the fiscal cost ("costo aumentato degli oneri
+    # inerenti", art. 68 c.6 TUIR — the bank's prezzo medio di carico includes
+    # it), so it lowers the taxable capital gain. It doesn't touch the
+    # disaggio, which comes from the issue price alone.
+    pure_capital_gain -= commission
 
     tax_on_disaggio = max(ZERO, buyer_disaggio) * tax_rate
     tax_on_capital = max(ZERO, pure_capital_gain) * tax_rate

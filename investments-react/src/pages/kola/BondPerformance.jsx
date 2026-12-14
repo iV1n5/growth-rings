@@ -115,7 +115,7 @@ const FIELD_DOCS = [
       {
         name: "Fees €",
         formula: "trading commission",
-        desc: "Broker commission paid on the purchase.",
+        desc: "Broker commission paid on the purchase. It is also part of the fiscal cost, so it lowers the taxable capital gain (see Tax €).",
       },
       {
         name: "Tax %",
@@ -125,7 +125,7 @@ const FIELD_DOCS = [
       {
         name: "Tax €",
         formula: "coupon tax + capital-gain tax",
-        desc: "Gross coupon tax (Gross Interest € × Tax %, before the Accrued Tax Credit) plus tax on any capital gain. The issue-discount tax is shown separately in the OID columns.",
+        desc: "Gross coupon tax (Gross Interest € × Tax %, before the Accrued Tax Credit) plus tax on any capital gain. Capital gain = Redemption − Invested − Fees − the issue discount accrued while you hold the bond: as for the bank (art. 68 TUIR, cost increased by related charges), the commission counts in the purchase cost, so it saves Tax % × Fees (e.g. 12,5% × €19 = €2,38). A loss (e.g. bought above par) is taxed 0. The selling side counts too — gain = (sale price − sale fee) − (purchase price + purchase fee) — but the app assumes you hold to maturity, where the redemption at par normally carries no commission, so only the purchase fee appears. If you sell before maturity, the selling commission (not projected here) lowers the taxable gain as well. The issue-discount tax is shown separately in the OID columns.",
       },
       {
         name: "OID Debit €",
@@ -914,8 +914,8 @@ export default function BondPerformance() {
             Note — Original Issue Discount (OID / “disaggio”) &amp; Fineco
           </Title>
           <Paragraph style={{ fontSize: 13 }}>
-            A bond issued <Text strong>below par</Text> (e.g. the French zero,
-            issued at 97,97 → redeemed at 100) carries an{" "}
+            A bond issued <Text strong>below par</Text> (e.g. the French zero
+            25/05/2032, issued at 96,98 → redeemed at 100) carries an{" "}
             <Text strong>Original Issue Discount (OID)</Text> — in Italian the{" "}
             <Text italic>disaggio di emissione</Text>. Italy taxes it as{" "}
             <Text strong>interest</Text> (12,5%), accruing linearly over the
@@ -923,23 +923,43 @@ export default function BondPerformance() {
             yours. That's the <Text strong>OID Credit</Text> (the pre-purchase
             slice, credited back) and <Text strong>OID Debit</Text> (tax on the
             whole discount) columns — net of the two is your OID tax.
-            Capital-gain tax (the rest of the gain) sits in Tax €.{" "}
+            Capital-gain tax (the rest of the gain, net of the commission,
+            which counts in the fiscal cost) sits in Tax €.{" "}
             <Text strong>
               The net OID is a real cost — it's deducted in the Net columns just
               like Tax € and Fees, only shown on its own line, not folded into
               Tax €.
-            </Text>
+            </Text>{" "}
+            On sovereign bonds OID and capital gain are both taxed at 12,5%, so
+            the total tax is 12,5% of (redemption − price paid − commission)
+            however it's split: a wrong issue price only moves money between the
+            OID columns and Tax €, the Net columns don't change.
           </Paragraph>
           <Paragraph style={{ fontSize: 13 }}>
-            <Text strong>Fineco's buy confirmation</Text> shows a tiny{" "}
-            <Text italic>Ritenuta disaggio</Text> (a few cents) that lowers the{" "}
-            <Text italic>Totale</Text>. That is <Text strong>not</Text> the whole
-            OID — just a sliver settled upfront. The rest (OID + capital-gain
-            tax) is withheld at <Text strong>maturity</Text>,
-            out of the par redemption. Our OID columns already project the{" "}
-            <Text strong>full lifetime</Text> amount, so that credit is already
-            inside them — <Text strong>don't re-enter it</Text> (neither as
-            accrued nor anywhere else, or you'd tax it twice).
+            <Text strong>Fineco's buy confirmation</Text> shows the same split.{" "}
+            <Text italic>Disaggio di emissione</Text> is the OID accrued from
+            issue to the settlement date (<Text italic>Valuta regolamento</Text>
+            ), i.e. before you owned the bond;{" "}
+            <Text italic>Ritenuta disaggio</Text> is 12,5% of it, credited back
+            and subtracted from the <Text italic>Totale</Text> — that's our{" "}
+            <Text strong>OID Credit</Text>. Its size depends on the issue price:
+            cents on the 25/11/2031 zero (issued at 99,97, almost at par),
+            ~€19 per 10.000 on the 25/05/2032 one (issued at 96,98). At{" "}
+            <Text strong>maturity</Text> Fineco withholds, out of the par
+            redemption, the tax on the <Text strong>whole</Text> OID (our OID
+            Debit) plus the capital-gain tax. Our columns already include the
+            credit — <Text strong>don't re-enter it</Text> (neither as accrued
+            nor anywhere else, or you'd count it twice).
+          </Paragraph>
+          <Paragraph style={{ fontSize: 13 }}>
+            <Text strong>Cost Base ≠ Fineco's Totale.</Text> Fineco nets the
+            commission and the OID credit into what you pay today; here they
+            stay in Net Interest € instead, so Cost Base is just the clean price
+            (+ accrued, net of its credit). The net profit at maturity is the
+            same either way. To match Fineco's OID Credit as closely as possible,
+            enter the <Text italic>Valuta regolamento</Text> as the purchase
+            date (Fineco accrues the OID up to settlement, not execution); a
+            residual cent or two is normal, as Fineco uses its own issue data.
           </Paragraph>
           <Paragraph style={{ fontSize: 13, marginBottom: 0 }}>
             <Text strong>Entering a Fineco purchase:</Text> Invested is the

@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, PropertyMock, patch
 
 import pandas as pd
 from django.core.cache import cache
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from .models import (
@@ -15,6 +15,7 @@ from .models import (
     TradingPlatform,
     User,
 )
+from .bond_math import project_bond_purchase
 from .views import ETFAllocationScaleView
 from .viewsets import StockViewSet
 from .views.common import _compute_allocation
@@ -500,3 +501,52 @@ class DailyNanCloseTest(TestCase):
         self.assertEqual([log.message for log in logs], ["Skipped price for WRLD.DE: close is NaN"])
         self.stock.refresh_from_db()
         self.assertEqual(self.stock.last_price_fetch, date(2026, 12, 4))
+
+
+class BondCommissionTaxTest(SimpleTestCase):
+    """The commission is part of the fiscal cost: it lowers the capital gain.
+
+    Example: a zero-coupon OAT (FR0014007L00, 10.000 nominal at 80,00
+    settled 01/12/2026, commission 10,00).
+    """
+
+    def project(self, **overrides):
+        kwargs = dict(
+            purchase_date=date(2026, 12, 1),
+            maturity_date=date(2032, 5, 25),
+            purchase_price=Decimal("80"),
+            nominal=Decimal("10000"),
+            accrued=Decimal("0"),
+            commission=Decimal("10"),
+            coupons_gross=Decimal("0"),
+            tax_rate=Decimal("0.125"),
+            issue_date=date(2021, 5, 25),
+            issue_price=Decimal("96.98"),
+            redemption_price=Decimal("100"),
+        )
+        kwargs.update(overrides)
+        return project_bond_purchase(**kwargs)
+
+    def test_total_tax_is_on_gain_net_of_commission(self):
+        proj = self.project()
+        # 12,5% × (10.000 − 8.000 − 10), however OID and gain are split.
+        self.assertAlmostEqual(proj["tax_value"], Decimal("248.75"), places=6)
+        self.assertAlmostEqual(
+            proj["interest_value_net"], Decimal("1741.25"), places=6
+        )
+
+    def test_commission_does_not_touch_the_oid(self):
+        proj = self.project()
+        self.assertEqual(round(proj["disaggio_credit"], 2), Decimal("18.94"))
+        self.assertEqual(round(proj["disaggio_debit"], 2), Decimal("37.75"))
+        self.assertEqual(
+            proj["tax_on_disaggio"],
+            self.project(commission=Decimal("0"))["tax_on_disaggio"],
+        )
+
+    def test_no_capital_gain_tax_above_par(self):
+        # Bought above par: the commission only widens a loss, no tax.
+        proj = self.project(
+            purchase_price=Decimal("100.17"), issue_date=None, issue_price=Decimal("100")
+        )
+        self.assertEqual(proj["tax_on_capital"], 0)
