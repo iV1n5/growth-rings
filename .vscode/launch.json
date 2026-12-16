@@ -109,16 +109,13 @@
       }
     },
     {
-      "name": "Python: Django Load Data",
+      "name": "Python: Seed Demo Data",
       "type": "python",
       "request": "launch",
       "cwd": "${workspaceFolder}/investments-django",
       "program": "manage.py",
       "args": [
-        "loaddata",
-        "tradingplatform_fixtures.json",
-        "stocks_fixtures.json",
-        "movement_fixtures.json"
+        "seed_demo"
       ],
       "django": true,
       "justMyCode": true,
