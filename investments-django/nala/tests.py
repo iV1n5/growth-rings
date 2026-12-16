@@ -16,8 +16,9 @@ from .models import (
     User,
 )
 from .bond_math import project_bond_purchase
+from .urls import urlpatterns
 from .views import ETFAllocationScaleView
-from .viewsets import StockViewSet
+from .viewsets import LoginViewSet, RefreshViewSet, StockViewSet
 from .views.common import _compute_allocation
 
 PRICE = Decimal("100")
@@ -550,3 +551,35 @@ class BondCommissionTaxTest(SimpleTestCase):
             purchase_price=Decimal("100.17"), issue_date=None, issue_price=Decimal("100")
         )
         self.assertEqual(proj["tax_on_capital"], 0)
+
+
+class AnonymousAccessTest(TestCase):
+    """Without a token nothing but the login (and its refresh) may answer."""
+
+    PUBLIC = (LoginViewSet, RefreshViewSet)
+
+    def _endpoints(self, patterns):
+        for pattern in patterns:
+            if hasattr(pattern, "url_patterns"):
+                yield from self._endpoints(pattern.url_patterns)
+            else:
+                yield pattern
+
+    def test_every_endpoint_requires_login(self):
+        factory = APIRequestFactory()
+        checked = 0
+        for pattern in self._endpoints(urlpatterns):
+            view = pattern.callback
+            if view.cls in self.PUBLIC:
+                continue
+            # `actions` (viewsets only) is copied: DRF adds "head" to it on the fly
+            methods = list(getattr(view, "actions", None) or ()) or [
+                m for m in ("get", "post", "put", "patch", "delete") if hasattr(view.cls, m)
+            ]
+            kwargs = dict.fromkeys(pattern.pattern.regex.groupindex, "1")
+            for method in methods:
+                with self.subTest(url=str(pattern.pattern), method=method):
+                    response = view(getattr(factory, method)("/"), **kwargs)
+                    self.assertEqual(response.status_code, 401)
+                    checked += 1
+        self.assertGreater(checked, 50)

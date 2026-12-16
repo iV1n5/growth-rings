@@ -1,4 +1,4 @@
-from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAdminUser, IsAuthenticated
 from rest_framework import viewsets
 from rest_framework.response import Response
 from rest_framework.viewsets import ViewSet
@@ -29,8 +29,10 @@ class UserViewSet(viewsets.ModelViewSet):
 
 
 class RegisterViewSet(ViewSet):
+    # Returns a working token for the new account: open to anyone, it would
+    # bypass the login.
     serializer_class = RegisterSerializer
-    permission_classes = (AllowAny,)
+    permission_classes = (IsAdminUser,)
     http_method_names = ["post"]
 
     def create(self, request, *args, **kwargs):
