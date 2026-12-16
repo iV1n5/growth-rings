@@ -1,4 +1,9 @@
-# Investments App — Installation Guide
+# Deployment guide (Ubuntu + systemd + nginx)
+
+How to run the app on your own server. To just try it on your computer, see the
+[quick start](../README.md#quick-start).
+
+> **Keep it on a private network** (LAN or VPN): most API endpoints don't check the login yet.
 
 ## Requirements
 
@@ -109,7 +114,13 @@ cd ~/investments/investments-django
 python manage.py migrate
 ```
 
-Make sure your local settings file is in place before running migrations.
+Put your local settings in place before running the migrations: copy
+`leipzig/settings_local.sample.py` to `leipzig/settings_local.py` (git-ignored), then
+
+- set your own `SECRET_KEY` (it also signs the login tokens; the default one is public) and `DEBUG = False`;
+- keep the SQLite block, or delete it to use PostgreSQL: `pip install psycopg2-binary` and set
+  `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_HOST`, `POSTGRES_PORT`;
+- optionally fill in `SMTP_*` for the emails about expiring savings accounts.
 
 ---
 

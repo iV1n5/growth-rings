@@ -9,7 +9,7 @@ Two-tier monorepo for an investment-portfolio tracker:
 - `investments-django/` — Django 5 + DRF backend. Project package is `leipzig` (settings/urls/wsgi); single app is `nala` (all models, views, viewsets, serializers, scrapers, Huey tasks).
 - `investments-react/` — Create-React-App frontend (react-app-rewired), MUI + AntD + MUI X Charts.
 - `nginx/`, `docker-compose.yml`, `update.sh` — production deploy artifacts (Ubuntu + systemd or Docker).
-- `.venv/` lives at the repo root, not inside `investments-django/`. The `Makefile` has a stale hardcoded path (`/path/to/...`) — prefer running commands directly with the activated venv rather than `make`.
+- `.venv/` lives at the repo root, not inside `investments-django/`. The `Makefile` wraps the common commands using that venv.
 
 ## Common commands
 
@@ -20,6 +20,7 @@ python manage.py runserver          # dev server on :8000
 python manage.py migrate
 python manage.py makemigrations
 python manage.py createsuperuser    # custom command — first/last name + password
+python manage.py seed_demo          # fill an empty DB with demo data (demo.user / demo)
 python manage.py run_huey           # background task worker (must run separately)
 python manage.py test               # runs Django test suite
 python manage.py test nala.tests.SomeTest.test_method  # single test
@@ -44,7 +45,7 @@ Production update on the deployed server is done via `./update.sh` (pulls, migra
 
 ## Local settings
 
-`leipzig/settings.py` always tries `from .settings_local import *` at the bottom. Local dev uses SQLite (`investiments-dev.sqlite3` checked in for convenience) and SMTP creds for testing the savings-expiry notification. Production uses Postgres via env vars (`POSTGRES_*`). `DEBUG` defaults to off; `settings_local.py` is the override hook.
+`leipzig/settings.py` always tries `from .settings_local import *` at the bottom. Copy `settings_local.sample.py` to `settings_local.py` (git-ignored): local dev uses SQLite, and it's the place for a real `SECRET_KEY` and the SMTP creds of the savings-expiry notification. Production uses Postgres via env vars (`POSTGRES_*`). `DEBUG` defaults to off; `settings_local.py` is the override hook.
 
 ## Backend architecture
 
