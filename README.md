@@ -1,24 +1,26 @@
-# Investments
+# Growth Rings
 
-A self-hosted tracker for a household's whole portfolio: ETFs, stocks, gold, crypto, bonds and savings accounts, in one place and **net of taxes**.
+**A self-hosted investment portfolio tracker**: stocks, ETFs, gold, crypto, bonds and savings accounts of a whole household, in one place and net of taxes.
 
-You record what you buy and sell; the app fetches the prices and works out what it's all worth, how much you really gained, where your money is exposed and where it could be in 30 years.
+A tree adds a ring every year; this app shows how your wealth does the same. You record what you buy and sell; it follows the market, works out what your investments are worth and how much you really gained, shows where your money is exposed and where it could be in 30 years.
 
-![Portfolio overview](docs/screenshots/portfolio.png)
+![Investment portfolio overview: ETFs, stocks, crypto, gold, savings accounts and bonds](docs/screenshots/portfolio.png)
 
-> The tax rules are the Italian ones (26 % on gains, 12.5 % on government bonds, *disaggio*, *rateo*) and everything is converted to euro. All the data in the screenshots is made up.
+> The tax rules are the Italian ones (26 % on gains, 12.5 % on government bonds, *disaggio*, *rateo*) and everything is converted to euro. [Help is welcome](#contributing) to support other countries. All the data in the screenshots is made up.
+
+**🇮🇹 In italiano:** Growth Rings è un'app open source per tenere sotto controllo i propri **investimenti**: **azioni**, **ETF**, **obbligazioni** e **BTP**, oro, criptovalute e **conti deposito**. Calcola i rendimenti al netto delle tasse italiane, gestisce il **piano di accumulo (PAC)**, confronta le obbligazioni quotate su **Borsa Italiana** (MOT ed EuroTLX) e stima la crescita del **patrimonio** nel tempo. L'interfaccia è in inglese.
 
 ## What it does
 
-- **Portfolio** – every asset class in one table: invested, net gain, yearly return, weight.
-- **Performance** – gross and net result per asset or per broker, with fees, dividends and taxes.
-- **History charts** – value, gain in € and return in %, from one month to the whole history; compare assets or brokers and overlay world events.
-- **Allocation** – real exposure by country, continent and sector, looking inside the ETFs.
+- **Investment portfolio** – every asset class in one table: invested, net gain, yearly return, weight.
+- **Performance** – gross and net result of your stocks, ETFs, ETCs and crypto, per asset or per broker, with fees, dividends and taxes.
+- **Market history charts** – value, gain in € and return in %, from one month to the whole history; compare assets or brokers and overlay world events.
+- **Asset allocation** – real exposure by country, continent and sector, looking inside the ETFs.
 - **What-if** – add *virtual* trades and compare the allocation before and after, without touching the real data.
-- **Saving plan** – define the monthly purchases once, rebalance them against the allocation, and record them in bulk.
-- **Bonds** – fixed, zero-coupon and step-up bonds projected to maturity, after tax.
-- **Bond screener** – over a thousand bonds listed on MOT and EuroTLX, ranked by net yield.
-- **Savings accounts** – fixed-term deposits with progress and net interest, plus an email on the day they expire.
+- **Saving plan** (*piano di accumulo*, PAC) – define the monthly purchases once, rebalance them against the allocation, and record them in bulk.
+- **Bonds** – government bonds (BTP and others) and corporate bonds, with fixed, zero or step-up coupons, projected to maturity after tax.
+- **Bond screener** – over a thousand bonds listed on the Italian market (Borsa Italiana: MOT and EuroTLX), ranked by net yield.
+- **Savings accounts** (*conti deposito*) – fixed-term deposits with progress and net interest, plus an email on the day they expire.
 - **Wealth projection** – where you could be in 5 to 40 years, with optimistic and pessimistic scenarios.
 - **More than one person** – each has their own login; view everybody together or filter by person.
 - **Privacy mode** – one click hides every amount, for when someone is looking at your screen.
@@ -27,9 +29,11 @@ You record what you buy and sell; the app fetches the prices and works out what 
 
 You need Python 3.11, Node.js 20 or later, and an internet connection (prices come from Yahoo Finance).
 
-**Backend**, from the repository root:
+**Backend**:
 
 ```bash
+git clone https://github.com/iV1n5/growth-rings.git
+cd growth-rings
 python3.11 -m venv .venv
 source .venv/bin/activate
 cd investments-django
@@ -40,7 +44,7 @@ python manage.py seed_demo     # optional: demo data, only into an empty databas
 python manage.py runserver
 ```
 
-**Frontend**, in a second terminal:
+**Frontend**, in a second terminal, from the `growth-rings` folder:
 
 ```bash
 cd investments-react
@@ -158,6 +162,10 @@ These are third-party services with their own terms of use, and the app is meant
 cd investments-django && python manage.py test
 cd investments-react && npm test
 ```
+
+## Contributing
+
+Issues and pull requests are welcome, especially to make the app useful outside Italy. Today the Italian tax rates are written in the code, the base currency is the euro and the bond screener only covers the Italian market: making any of these configurable is a great place to start.
 
 ## License
 

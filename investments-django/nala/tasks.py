@@ -149,7 +149,7 @@ def _send_expiry_email(sa, end_date, recipient):
         <!-- Footer -->
         <tr>
           <td style="background:#f7fafc;border-top:1px solid #e2e8f0;padding:20px 40px;text-align:center;">
-            <p style="margin:0;color:#a0aec0;font-size:12px;">Investments Tracker &nbsp;·&nbsp; automated notification</p>
+            <p style="margin:0;color:#a0aec0;font-size:12px;">Growth Rings &nbsp;·&nbsp; automated notification</p>
           </td>
         </tr>
 

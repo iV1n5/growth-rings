@@ -50,41 +50,18 @@ sudo apt install nginx
 
 ---
 
-## 2. SSH Deploy Key
+## 2. Clone the Repository
 
-Generate a deploy key for GitHub:
-
-```bash
-ssh-keygen -t ed25519 -C "github-deploy-investments" -f ~/.ssh/github_deploy_investments
-```
-
-Add the public key to GitHub under **Repository → Settings → Deploy keys**:
-
-```bash
-cat ~/.ssh/github_deploy_investments.pub
-```
-
-Configure `~/.ssh/config`:
-
-```
-Host github-investments
-    HostName github.com
-    AddKeysToAgent yes
-    IdentityFile ~/.ssh/github_deploy_investments
-```
-
----
-
-## 3. Clone the Repository
+Into a folder named `investments`: `update.sh`, nginx and the services below expect it.
 
 ```bash
 cd ~
-git clone git@github-investments:<github-username>/investments.git
+git clone https://github.com/iV1n5/growth-rings.git investments
 ```
 
 ---
 
-## 4. Create the /srv symlink
+## 3. Create the /srv symlink
 
 nginx serves files from `/srv/investments`. Create the symlink and grant nginx traversal permission:
 
@@ -96,7 +73,7 @@ sudo chmod o+x ~
 
 ---
 
-## 5. Python Virtual Environment
+## 4. Python Virtual Environment
 
 ```bash
 cd ~/investments
@@ -107,7 +84,7 @@ pip install -r investments-django/requirements.txt
 
 ---
 
-## 6. Django Setup
+## 5. Django Setup
 
 ```bash
 cd ~/investments/investments-django
@@ -124,7 +101,7 @@ Put your local settings in place before running the migrations: copy
 
 ---
 
-## 7. React Build
+## 6. React Build
 
 Set the API URL and build:
 
@@ -137,7 +114,7 @@ npm run build
 
 ---
 
-## 8. nginx Configuration
+## 7. nginx Configuration
 
 Create a symlink to the nginx config in the repo:
 
@@ -152,7 +129,7 @@ The app will be available at `http://<server-ip>:8765`.
 
 ---
 
-## 9. systemd Services
+## 8. systemd Services
 
 ### Django — `/etc/systemd/system/investments-django.service`
 
@@ -201,7 +178,7 @@ sudo systemctl status investments-django investments-huey
 
 ---
 
-## 10. Updates
+## 9. Updates
 
 Use `update.sh` from the repo root:
 

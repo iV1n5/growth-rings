@@ -1,4 +1,4 @@
-// Investments — Portfolio Return widget for Scriptable (medium size).
+// Growth Rings — Portfolio Return widget for Scriptable (medium size).
 // First run: open in the Scriptable app to log in (credentials are stored in iOS Keychain).
 // Subsequent runs (incl. as a widget): fetches /nala/api/widget/portfolio-return/
 // and renders a filled area chart. Caches the last successful response so the
@@ -111,7 +111,7 @@ async function authedGet(url) {
 
 async function promptLogin() {
   const a = new Alert();
-  a.title = "Investments login";
+  a.title = "Growth Rings login";
   a.message = "One-time login. Tokens are stored in iOS Keychain.";
   a.addTextField("Username");
   a.addSecureTextField("Password");

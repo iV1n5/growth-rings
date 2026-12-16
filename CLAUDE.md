@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repository layout
 
-Two-tier monorepo for an investment-portfolio tracker:
+Growth Rings: two-tier monorepo for an investment-portfolio tracker (folders, services and deploy paths keep the original name, `investments`):
 
 - `investments-django/` — Django 5 + DRF backend. Project package is `leipzig` (settings/urls/wsgi); single app is `nala` (all models, views, viewsets, serializers, scrapers, Huey tasks).
 - `investments-react/` — Create-React-App frontend (react-app-rewired), MUI + AntD + MUI X Charts.

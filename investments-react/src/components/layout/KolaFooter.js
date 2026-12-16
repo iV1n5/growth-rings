@@ -13,7 +13,7 @@ export default function KolaFooter() {
         fontSize: "0.8em",
       }}
     >
-      {new Date().getFullYear()} © Nala
+      {new Date().getFullYear()} © Growth Rings
     </Footer>
   );
 }
