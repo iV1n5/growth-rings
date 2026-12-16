@@ -147,8 +147,8 @@ These are third-party services with their own terms of use, and the app is meant
 
 ## Before you rely on it
 
-- **Keep it on a private network.** Most API endpoints don't check the login yet, so anyone who can reach the server can read and change the data. Don't expose it to the internet.
-- **Set your own `SECRET_KEY`** outside local development: the default one is public.
+- **Keep it on a private network** (LAN or VPN). Every endpoint requires a login, but the setup described here has no HTTPS and wasn't hardened for the open internet.
+- **Set your own `SECRET_KEY`** outside local development: it signs the login tokens, and with the default one, which is public, anyone could forge them.
 - **Every logged-in person sees everyone's data.** Users are a filter, not a permission.
 - **The figures are estimates**, not tax or investment advice.
 
@@ -158,3 +158,7 @@ These are third-party services with their own terms of use, and the app is meant
 cd investments-django && python manage.py test
 cd investments-react && npm test
 ```
+
+## License
+
+[GNU AGPL-3.0](LICENSE). You can use, change and share the app, also commercially, as long as it stays open: if you distribute a modified version, or let others use it over a network, you have to offer them its source code under the same license.
